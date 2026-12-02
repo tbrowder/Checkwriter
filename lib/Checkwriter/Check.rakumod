@@ -107,6 +107,9 @@ sub amount-to-words(
     my Str $fraction = $cents == 0
         ?? 'no/100'
         !! "$cents/100";
+    if $fraction ~~ /^ \d '/100' $/ {
+        $fraction = '0' ~ $fraction
+    }
 
     return integer-to-words($dollars).uc ~ " and $fraction";
 }

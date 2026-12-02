@@ -1,3 +1,12 @@
+Add a routine to print a Letter-sized check register. Print on 24 lb paper for actual use two-sided. Can use 20lb paper for cheaeper, one-page use. (Could get fancy and use a template so the user could design his own. (See module Graph::Paper.)
+
+Add a border for sample checks
+
+Add a Santa sample check
+
+Note the following information is obsolete since I found
+the perfect free font.:
+
 I bought the font. The user must provide his or her own
 copy. Provide info on the one I bought.
 

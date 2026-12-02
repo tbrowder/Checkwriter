@@ -1,0 +1,14 @@
+columns:
+
+Check
+Number
+
+Date
+
+Description
+
+Payment
+
+Deposit
+
+Balance

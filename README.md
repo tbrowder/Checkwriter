@@ -20,6 +20,11 @@ SYNOPSIS
     use Checkwriter;
     checkwriter write-check [interactive process]
 
+Public sample check
+===================
+
+Run `checkwriter --sample sample.pdf` to create a non-negotiable sample using North Pole Bank & Trust and the bundled Nimra font. No private account or font is required. The sample uses fixed dummy account data and does not consume a check number.
+
 Installation requirements
 =========================
 

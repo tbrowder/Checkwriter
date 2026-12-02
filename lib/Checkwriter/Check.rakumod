@@ -370,7 +370,14 @@ sub create-check(
     my $body-font = $pdf.core-font(:family<Helvetica>);
     my $bold-font = $pdf.core-font(:family<Helvetica>, :weight<bold>);
 
-    if $test-mode {
+    if $account-id eq 'sample' {
+        $page.text: -> $txt {
+            $txt.font = $bold-font, 12;
+            $txt.say('VOID - SAMPLE - NOT NEGOTIABLE',
+                :position[306, 710], :align<center>);
+        };
+    }
+    elsif $test-mode {
         $page.text: -> $txt {
             $txt.font = $bold-font, 48;
             $txt.say(
@@ -481,6 +488,18 @@ sub create-check(
         draw-line($gfx, |%layout<payee-line>);
         draw-line($gfx, |%layout<amount-line>);
         draw-line($gfx, |%layout<signature-line>);
+
+        if %layout<perimeter>:exists {
+            my ($left, $bottom, $right, $top) = |%layout<perimeter>;
+            $gfx.SetLineWidth(0.5);
+            $gfx.MoveTo($left, $bottom);
+            $gfx.LineTo($right, $bottom);
+            $gfx.LineTo($right, $top);
+            $gfx.LineTo($left, $top);
+            $gfx.LineTo($left, $bottom);
+            $gfx.Stroke;
+            $gfx.SetLineWidth(1);
+        }
     };
 
     my Str $line = micr-line(
@@ -524,7 +543,7 @@ sub create-check(
         for $render-line.comb -> $glyph {
             my Numeric $offset = 0;
 
-            if $account-id eq 'hancock-whitney' {
+            if $account-id eq 'hancock-whitney' or $account-id eq 'sample' {
                 if $index >= $check-start {
                     $offset = 90;
                 }
@@ -654,7 +673,7 @@ sub create-check(
 
     }
 
-    if $test-mode {
+    if $test-mode and $account-id ne 'sample' {
         draw-micr-comparison($page, $body-font);
     }
 

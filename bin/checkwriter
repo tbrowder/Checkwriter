@@ -59,6 +59,9 @@ for @*ARGS -> $arg {
     if $arg.starts-with('--account=') {
         $account = $arg.substr('--account='.chars);
     }
+    elsif $arg eq '--sample' {
+        $account = 'sample';
+    }
     elsif $arg.starts-with('-a=') {
         $account = $arg.substr('-a='.chars);
     }
@@ -66,7 +69,7 @@ for @*ARGS -> $arg {
         $font-choice = $arg.substr('--micr-font='.chars).lc;
     }
     elsif $arg eq '--help' or $arg eq '-h' {
-        say 'Usage: checkwriter [-a=h|f|s] [--micr-font=public|private|gnumicr] [output.pdf]';
+        say 'Usage: checkwriter [-a=h|f|s|sample] [--sample] [--micr-font=public|private|gnumicr] [output.pdf]';
         exit;
     }
     elsif $arg.starts-with('-') {
@@ -82,6 +85,9 @@ for @*ARGS -> $arg {
 }
 
 my Str $account-id = canonical-account-id($account);
+die 'The sample requires the public MICR font'
+    if $account-id eq 'sample' and $font-choice ne 'public';
+
 my %account        = load-account($account-id);
 my %layout         = layout-for($account-id);
 
@@ -124,14 +130,15 @@ elsif $font-choice eq 'public' {
 my Str $number = %account<next-check-number>.Str;
 say "Check number: $number";
 
-my Str $date = prompt('Date:', :default(Date.today.Str));
-my Str $payee = prompt('Pay to');
+my Str $date = $account-id eq 'sample' ?? Date.today.Str
+    !! prompt('Date:', :default(Date.today.Str));
+my Str $payee = $account-id eq 'sample' ?? 'Sample Payee' !! prompt('Pay to');
 die 'Payee is required' unless $payee.chars;
 
-my Str $amount = prompt('Amount');
+my Str $amount = $account-id eq 'sample' ?? '123.45' !! prompt('Amount');
 die 'Amount is required' unless $amount.chars;
 
-my Str $memo = prompt('Memo');
+my Str $memo = $account-id eq 'sample' ?? 'Public sample' !! prompt('Memo');
 
 if $test-mode {
     given $font-choice {

@@ -16,7 +16,7 @@ sub micr-line(
     --> Str
 ) is export {
     given $account-id {
-        when 'hancock-whitney' {
+        when 'hancock-whitney' | 'sample' {
             return MICR-TRANSIT
                 ~ $routing
                 ~ MICR-TRANSIT

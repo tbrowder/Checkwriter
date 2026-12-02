@@ -1,6 +1,7 @@
 unit module Checkwriter::Config;
 
 use JSON::Fast;
+use Checkwriter::Sample;
 
 sub canonical-account-id(
     Str $id is copy,
@@ -9,6 +10,10 @@ sub canonical-account-id(
     $id .= lc;
 
     given $id {
+        when 'sample' | 'standard' {
+            return 'sample';
+        }
+
         when 'h' | 'hancock-whitney' {
             return 'hancock-whitney';
         }
@@ -47,6 +52,8 @@ sub load-account(
     Str $account-id,
     --> Hash
 ) is export {
+    return sample-account() if $account-id eq 'sample';
+
     my IO::Path $file =
         account-dir($account-id).add('account.json');
 

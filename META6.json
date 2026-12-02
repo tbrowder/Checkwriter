@@ -40,7 +40,9 @@
     "Checkwriter::Layout::CharlesSchwab": "lib/Checkwriter/Layout/CharlesSchwab.rakumod",
     "Checkwriter::Layout::Fidelity": "lib/Checkwriter/Layout/Fidelity.rakumod",
     "Checkwriter::Layout::HancockWhitney": "lib/Checkwriter/Layout/HancockWhitney.rakumod",
-    "Checkwriter::MICR": "lib/Checkwriter/MICR.rakumod"
+    "Checkwriter::Layout::Standard": "lib/Checkwriter/Layout/Standard.rakumod",
+    "Checkwriter::MICR": "lib/Checkwriter/MICR.rakumod",
+    "Checkwriter::Sample": "lib/Checkwriter/Sample.rakumod"
   },
   "resources": [
     "fonts/Nimra-Regular.otf",

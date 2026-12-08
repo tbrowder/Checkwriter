@@ -11,6 +11,7 @@
   "build-depends": [
   ],
   "depends": [
+    "DB::SQLite",
     "LibraryMake",
     "FontConfig",
     "Font::FreeType",
@@ -42,6 +43,7 @@
     "Checkwriter::Layout::HancockWhitney": "lib/Checkwriter/Layout/HancockWhitney.rakumod",
     "Checkwriter::Layout::Standard": "lib/Checkwriter/Layout/Standard.rakumod",
     "Checkwriter::MICR": "lib/Checkwriter/MICR.rakumod",
+    "Checkwriter::Register": "lib/Checkwriter/Register.rakumod",
     "Checkwriter::Sample": "lib/Checkwriter/Sample.rakumod"
   },
   "resources": [

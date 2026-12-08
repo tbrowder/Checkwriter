@@ -10,6 +10,7 @@ my @modules = [
     "Checkwriter::Layout::HancockWhitney",
     "Checkwriter::Check",
     "Checkwriter::Config",
+    "Checkwriter::Register",
 ];
 
 plan @modules.elems;

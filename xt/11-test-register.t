@@ -1,0 +1,120 @@
+unit module Checkwriter::Register;
+
+use DB::SQLite;
+
+our sub open-register(
+    Str:D $account-id = 'hancock-whitney' # unique name for the target bank
+    --> DB::SQLite
+) is export {
+    die "Invalid account ID"
+        unless $account-id ~~ /^ <[a..z 0..9 \-]>+ $/;
+
+    my $root = %*ENV<HOME>.IO
+        .add('.checkwriter')
+        .add('accounts')
+        .add($account-id);
+
+    $root.mkdir(:parents) unless $root.d;
+
+    my $database = $root.add('register.sqlite');
+
+    my DB::SQLite $db = DB::SQLite.new(
+        :filename($database.Str)
+    );
+
+    $db.execute(q:to/SQL/);
+        CREATE TABLE IF NOT EXISTS transactions (
+            id           INTEGER PRIMARY KEY,
+            date         TEXT NOT NULL,
+            kind         TEXT NOT NULL,
+            check_number TEXT,
+            description  TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            cleared      INTEGER NOT NULL DEFAULT 0
+        )
+        SQL
+
+    return $db;
+}
+
+our sub amount-to-cents(
+    Str:D $amount --> Int
+) is export {
+    die "Invalid monetary amount: $amount"
+        unless $amount ~~ /^ \d+ [ '.' \d ** 1..2 ]? $/;
+
+    my Rat $value = $amount.Rat;
+
+    return ($value * 100).Int;
+}
+
+our sub set-opening-balance(
+    DB::SQLite:D $db,
+    Str:D $amount --> Nil
+) is export {
+    my Int $count = $db.query(
+        'SELECT COUNT(*) FROM transactions'
+    ).value.Int;
+
+    die "Register already contains transactions"
+        if $count > 0;
+
+    my Int $cents = amount-to-cents($amount);
+
+    $db.query(
+        'INSERT INTO transactions
+         (date, kind, description, amount_cents, cleared)
+         VALUES (?, ?, ?, ?, ?)',
+        Date.today.Str,
+        'opening',
+        'Opening balance',
+        $cents,
+        1
+    );
+
+    return;
+}
+
+our sub add-deposit(
+    DB::SQLite:D $db,
+    Str:D $description,
+    Str:D $amount,
+    Str:D :$date = Date.today.Str
+    --> Nil
+) is export {
+    die "Description cannot be empty"
+        unless $description.trim.chars;
+
+    my Int $cents = amount-to-cents($amount);
+
+    die "Deposit must be greater than zero"
+        unless $cents > 0;
+
+    die "Invalid date: $date"
+        unless $date ~~ /^ \d ** 4 '-' \d ** 2 '-' \d ** 2 $/;
+
+    Date.new($date);
+
+    $db.query(
+        'INSERT INTO transactions
+         (date, kind, description, amount_cents)
+         VALUES (?, ?, ?, ?)',
+        $date,
+        'deposit',
+        $description,
+        $cents
+    );
+
+    return;
+}
+
+our sub register-balance(
+    DB::SQLite:D $db --> Int
+) is export {
+    my $balance = $db.query(
+        'SELECT COALESCE(SUM(amount_cents), 0)
+         FROM transactions'
+    ).value;
+
+    return $balance.Int;
+}

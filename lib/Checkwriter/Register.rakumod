@@ -107,3 +107,14 @@ our sub add-deposit(
 
     return;
 }
+
+our sub register-balance(
+    DB::SQLite:D $db --> Int
+) is export {
+    my $balance = $db.query(
+        'SELECT COALESCE(SUM(amount_cents), 0)
+         FROM transactions'
+    ).value;
+
+    return $balance.Int;
+}

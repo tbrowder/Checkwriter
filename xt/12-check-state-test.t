@@ -147,4 +147,53 @@ throws-like {
 is next-check-number($db), 5003,
     'Next available check number is 5003';
 
+
+# Check #5001 was consumed in the previous tests.
+# Check #5002 was voided.
+
+my Int $balance-before = register-balance($db);
+
+lives-ok {
+    cash-check($db, 5001, :date('2026-12-21'));
+}, 'Cash consumed check #5001';
+
+my %cashed = $db.query(q{
+    SELECT status, cashed_at
+    FROM checks
+    WHERE check_number = 5001
+}).hash;
+
+is %cashed<status>, 'cashed',
+    'Check #5001 has cashed status';
+
+is %cashed<cashed_at>, '2026-12-21',
+    'Clearing date recorded correctly';
+
+my Int $cleared = $db.query(q{
+    SELECT cleared
+    FROM transactions
+    WHERE check_number = '5001'
+      AND kind = 'check'
+}).value.Int;
+
+is $cleared, 1,
+    'Register payment marked as cleared';
+
+is register-balance($db), $balance-before,
+    'Cashing does not change register balance';
+
+throws-like {
+    cash-check($db, 5001);
+}, X::AdHoc, 'Cannot cash a check twice';
+
+throws-like {
+    cash-check($db, 5002);
+}, X::AdHoc, 'Cannot cash a voided check';
+
+is register-balance($db), $balance-before,
+    'Rejected cash operations leave balance unchanged';
+
+is next-check-number($db), 5003,
+    'Cashing does not affect check numbering';
+
 done-testing;

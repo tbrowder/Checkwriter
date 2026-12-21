@@ -213,3 +213,76 @@ our sub void-check(
 
     return;
 }
+
+
+our sub cash-check(
+    DB::SQLite:D $db,
+    Int:D $number,
+    Str:D :$date = Date.today.Str
+    --> Nil
+) is export {
+    # Validate the clearing date before changing anything.
+    Date.new($date);
+
+    my $conn = $db.db;
+
+    LEAVE $conn.finish;
+
+    CATCH {
+        default {
+            $conn.rollback;
+            .rethrow;
+        }
+    }
+
+    $conn.begin;
+
+    my %check = $conn.query(q{
+        SELECT status
+        FROM checks
+        WHERE check_number = ?
+    }, $number).hash;
+
+    die "Check #$number is not consumed"
+        unless %check<status>:exists
+            and %check<status> eq 'consumed';
+
+    # The corresponding register payment must exist
+    # and must not already be cleared.
+    my Int $payments = $conn.query(q{
+        SELECT COUNT(*)
+        FROM transactions
+        WHERE check_number = ?
+          AND kind = 'check'
+          AND cleared = 0
+    }, $number.Str).value.Int;
+
+    die "Expected one uncleared payment for check #$number"
+        unless $payments == 1;
+
+    my Int $changed = $conn.query(q{
+        UPDATE checks
+        SET status = 'cashed',
+            cashed_at = ?
+        WHERE check_number = ?
+          AND status = 'consumed'
+    }, $date, $number);
+
+    die "Unable to cash check #$number"
+        unless $changed == 1;
+
+    my Int $cleared = $conn.query(q{
+        UPDATE transactions
+        SET cleared = 1
+        WHERE check_number = ?
+          AND kind = 'check'
+          AND cleared = 0
+    }, $number.Str);
+
+    die "Unable to clear payment for check #$number"
+        unless $cleared == 1;
+
+    $conn.commit;
+
+    return;
+}

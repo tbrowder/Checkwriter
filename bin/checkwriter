@@ -54,9 +54,9 @@ sub prompt(
 my Str $account      = 'h';
 my Str $font-choice  = 'public';
 my Str $output       = 'preview.pdf';
+my Str $action      = 'create';
+my Str $cash-number = '';
 my Bool $output-seen = False;
-
-# for @*ARGS {}
 
 my %action-options = (
     's'       => 'status',

@@ -5,8 +5,6 @@ use DB::SQLite;
 use Checkwriter::Register;
 use Checkwriter::CheckState;
 
-plan 12;
-
 my DB::SQLite $db = DB::SQLite.new(
     :filename(':memory:')
 );
@@ -19,7 +17,7 @@ lives-ok {
     init-check-state($db);
 }, 'Initialization can be repeated';
 
-ok !pending-check($db).defined,
+ok !pending-check($db).elems,
     'No pending check initially';
 
 is next-check-number($db), 5001,
@@ -63,5 +61,90 @@ throws-like {
 
 is next-check-number($db), 5002,
     'Next number reserved after first check';
+
+
+# Prepare the register table for payment testing.
+$db.execute(q{
+    CREATE TABLE IF NOT EXISTS transactions (
+        id           INTEGER PRIMARY KEY,
+        date         TEXT NOT NULL,
+        kind         TEXT NOT NULL,
+        check_number TEXT,
+        description  TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        cleared      INTEGER NOT NULL DEFAULT 0
+    )
+});
+
+is register-balance($db), 0,
+    'Initial register balance is zero';
+
+lives-ok {
+    consume-check($db, 5001);
+}, 'Consume pending check #5001';
+
+my %consumed = $db.query(q{
+    SELECT *
+    FROM checks
+    WHERE check_number = 5001
+}).hash;
+
+is %consumed<status>, 'consumed',
+    'Check #5001 is consumed';
+
+is register-balance($db), -12505,
+    'Consumed check reduces register balance';
+
+is $db.query(q{
+    SELECT COUNT(*)
+    FROM transactions
+    WHERE check_number = '5001'
+}).value, 1, 'Exactly one payment recorded';
+
+throws-like {
+    consume-check($db, 5001);
+}, X::AdHoc, 'Cannot consume check twice';
+
+is register-balance($db), -12505,
+    'Second consumption did not change balance';
+
+ok !pending-check($db).elems,
+    'No pending check after consumption';
+
+my Int $second = create-pending-check(
+    $db,
+    'Another Payee',
+    '75.00'
+);
+
+is $second, 5002,
+    'Next check receives number 5002';
+
+lives-ok {
+    void-check($db, 5002);
+}, 'Void pending check #5002';
+
+my %voided = $db.query(q{
+    SELECT status
+    FROM checks
+    WHERE check_number = 5002
+}).hash;
+
+is %voided<status>, 'voided',
+    'Check #5002 is voided';
+
+is register-balance($db), -12505,
+    'Voiding does not change register balance';
+
+throws-like {
+    void-check($db, 5002);
+}, X::AdHoc, 'Cannot void check twice';
+
+throws-like {
+    consume-check($db, 5002);
+}, X::AdHoc, 'Cannot consume a voided check';
+
+is next-check-number($db), 5003,
+    'Next available check number is 5003';
 
 done-testing;

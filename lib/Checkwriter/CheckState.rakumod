@@ -118,3 +118,98 @@ $db.query(
 );
     return $number;
 }
+
+
+our sub consume-check(
+    DB::SQLite:D $db,
+    Int:D $number --> Nil
+) is export {
+    my $conn = $db.db;
+
+    LEAVE $conn.finish;
+
+    CATCH {
+        default {
+            $conn.rollback;
+            .rethrow;
+        }
+    }
+
+    $conn.begin;
+
+    my %check = $conn.query(q{
+        SELECT *
+        FROM checks
+        WHERE check_number = ?
+    }, $number).hash;
+
+    die "Check #$number is not pending"
+        unless %check<status>:exists
+            and %check<status> eq 'pending';
+
+    my Int $changed = $conn.query(q{
+        UPDATE checks
+        SET status = 'consumed',
+            consumed_at = CURRENT_TIMESTAMP
+        WHERE check_number = ?
+          AND status = 'pending'
+    }, $number);
+
+    die "Unable to consume check #$number"
+        unless $changed == 1;
+
+    $conn.query(q{
+        INSERT INTO transactions (
+            date,
+            kind,
+            check_number,
+            description,
+            amount_cents,
+            cleared
+        )
+        VALUES (?, ?, ?, ?, ?, 0)
+    },
+        %check<date>,
+        'check',
+        $number.Str,
+        %check<payee>,
+        -%check<amount_cents>.Int
+    );
+
+    $conn.commit;
+
+    return;
+}
+
+our sub void-check(
+    DB::SQLite:D $db,
+    Int:D $number --> Nil
+) is export {
+    my $conn = $db.db;
+
+    LEAVE $conn.finish;
+
+    CATCH {
+        default {
+            $conn.rollback;
+            .rethrow;
+        }
+    }
+
+    $conn.begin;
+
+    my Int $changed = $conn.query(q{
+        UPDATE checks
+        SET status = 'voided',
+            voided_at = CURRENT_TIMESTAMP
+        WHERE check_number = ?
+          AND status = 'pending'
+    }, $number);
+
+    die "Check #$number is not pending"
+        unless $changed == 1;
+
+    $conn.commit;
+
+    return;
+}

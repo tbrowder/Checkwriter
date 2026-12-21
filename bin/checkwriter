@@ -3,6 +3,7 @@
 use v6.d;
 
 use Checkwriter::Check;
+use Checkwriter::CheckState;
 use Checkwriter::Config;
 use Checkwriter::Layout;
 
@@ -55,21 +56,63 @@ my Str $font-choice  = 'public';
 my Str $output       = 'preview.pdf';
 my Bool $output-seen = False;
 
+# for @*ARGS {}
+
+my %action-options = (
+    's'       => 'status',
+    'status'  => 'status',
+    'r'       => 'reprint',
+    'reprint' => 'reprint',
+    'c'       => 'consume',
+    'consume' => 'consume',
+    'v'       => 'void',
+    'void'    => 'void',
+);
+
 for @*ARGS -> $arg {
-    if $arg.starts-with('--account=') {
-        $account = $arg.substr('--account='.chars);
+    if $arg.starts-with('-a=') {
+        $account = $arg.substr(3);
     }
-    elsif $arg eq '--sample' {
+    elsif $arg.starts-with('-account=') {
+        $account = $arg.substr(9);
+    }
+    elsif $arg eq '-p' or $arg eq '-sample' {
         $account = 'sample';
     }
-    elsif $arg.starts-with('-a=') {
-        $account = $arg.substr('-a='.chars);
+    elsif $arg.starts-with('-m=') {
+        $font-choice = $arg.substr(3).lc;
     }
-    elsif $arg.starts-with('--micr-font=') {
-        $font-choice = $arg.substr('--micr-font='.chars).lc;
+    elsif $arg.starts-with('-micr-font=') {
+        $font-choice = $arg.substr(11).lc;
     }
-    elsif $arg eq '--help' or $arg eq '-h' {
-        say 'Usage: checkwriter [-a=h|f|s|sample] [--sample] [--micr-font=public|private|gnumicr] [output.pdf]';
+    elsif $arg.starts-with('-k=')
+       or $arg.starts-with('-cash=') {
+        $action = 'cash';
+        $cash-number = $arg.split('=', 2)[1];
+    }
+    elsif %action-options{$arg.substr(1)}:exists {
+        $action = %action-options{$arg.substr(1)};
+    }
+    elsif $arg eq '-h' or $arg eq '-help' {
+        say q:to/HELP/;
+            Usage:
+              checkwriter [options] [output.pdf]
+
+            Options:
+              -a=h|f|s      Select account (default: h)
+              -p            Create public sample
+              -m=FONT       Select MICR font
+              -s            Show pending check
+              -r            Reprint pending check
+              -c            Consume pending check
+              -v            Void pending check
+              -k=NUMBER     Mark check as cashed
+              -h            Show help
+
+            Check states:
+              pending -> consumed -> cashed
+              pending -> voided
+            HELP
         exit;
     }
     elsif $arg.starts-with('-') {

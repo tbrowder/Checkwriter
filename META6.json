@@ -36,6 +36,7 @@
   "provides": {
     "Checkwriter": "lib/Checkwriter.rakumod",
     "Checkwriter::Check": "lib/Checkwriter/Check.rakumod",
+    "Checkwriter::CheckState": "lib/Checkwriter/CheckState.rakumod",
     "Checkwriter::Config": "lib/Checkwriter/Config.rakumod",
     "Checkwriter::Layout": "lib/Checkwriter/Layout.rakumod",
     "Checkwriter::Layout::CharlesSchwab": "lib/Checkwriter/Layout/CharlesSchwab.rakumod",

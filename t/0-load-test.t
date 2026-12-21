@@ -9,6 +9,7 @@ my @modules = [
     "Checkwriter::Layout::CharlesSchwab",
     "Checkwriter::Layout::HancockWhitney",
     "Checkwriter::Check",
+    "Checkwriter::CheckState",
     "Checkwriter::Config",
     "Checkwriter::Register",
 ];

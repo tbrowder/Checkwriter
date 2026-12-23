@@ -2,12 +2,13 @@ use Test;
 
 my @modules = [
     "Checkwriter",
-    "Checkwriter::Layout",
     "Checkwriter::MICR",
     "Checkwriter::Layout",
     "Checkwriter::Layout::Fidelity",
     "Checkwriter::Layout::CharlesSchwab",
     "Checkwriter::Layout::HancockWhitney",
+    "Checkwriter::Sample",
+    "Checkwriter::Layout::Standard",
     "Checkwriter::Check",
     "Checkwriter::CheckState",
     "Checkwriter::Config",

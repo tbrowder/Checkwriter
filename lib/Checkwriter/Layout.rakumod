@@ -11,7 +11,12 @@ our sub layout-for(
 ) is export {
     given $account-id {
         when 'sample' {
-            return standard-layout();
+            my %layout = standard-layout();
+
+            # Sample-only perimeter: 8.25 x 3.375 inches.
+            %layout<perimeter> = [9, 540, 603, 783];
+
+            return %layout.Hash;
         }
 
         when 'hancock-whitney' {

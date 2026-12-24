@@ -1,3 +1,5 @@
+use Test;
+
 unit module Checkwriter::Register;
 
 use DB::SQLite;
@@ -118,3 +120,5 @@ our sub register-balance(
 
     return $balance.Int;
 }
+
+done-testing;

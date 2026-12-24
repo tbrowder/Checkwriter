@@ -39,6 +39,28 @@ $db.execute(q{
     WHERE status = 'pending'
 });
 
+$db.execute(q{
+    CREATE TABLE IF NOT EXISTS check_sequence (
+        id          INTEGER PRIMARY KEY CHECK (id = 1),
+        next_number INTEGER NOT NULL CHECK (next_number > 0)
+    )
+});
+
+$db.query(q{
+    INSERT OR IGNORE INTO check_sequence (
+        id, next_number
+    )
+    SELECT
+        1,
+        MAX(5001, COALESCE(MAX(check_number) + 1, 5001))
+    FROM checks
+});
+
+
+
+
+
+
 }
 
 our sub pending-check(
@@ -53,19 +75,20 @@ return $db.query(q{
 }
 
 our sub next-check-number(
-    DB::SQLite:D $db,
-    Int:D :$starting-number = 5001
-    --> Int
+    DB::SQLite:D $db --> Int
 ) is export {
-my $number = $db.query(q{
-    SELECT COALESCE(
-        MAX(check_number) + 1, ?
-    )
-    FROM checks
-                          }, $starting-number).value;
+    my $number = $db.query(q{
+        SELECT next_number
+        FROM check_sequence
+        WHERE id = 1
+    }).value;
+
+    die "Check sequence has not been initialized"
+        unless $number.defined;
 
     return $number.Int;
 }
+
 
 our sub create-pending-check(
     DB::SQLite:D $db,
@@ -73,8 +96,7 @@ our sub create-pending-check(
     Str:D $amount,
     Str:D :$date = Date.today.Str,
     Str:D :$memo = '',
-    Str :$user-id,
-    Int:D :$starting-number = 5001
+    Str :$user-id
     --> Int
 ) is export {
     die "Payee cannot be empty"
@@ -87,35 +109,79 @@ our sub create-pending-check(
 
     Date.new($date);
 
-    if pending-check($db) -> %pending {
-        die "Check #%pending<check_number> is still pending";
+    my $conn = $db.db;
+
+    LEAVE $conn.finish;
+
+    # Acquire the SQLite write reservation before
+    # reading or changing the check number.
+    $conn.query('BEGIN IMMEDIATE');
+
+    my Int $number;
+
+    {
+        CATCH {
+            default {
+                try $conn.query('ROLLBACK');
+                .rethrow;
+            }
+        }
+
+        my %pending = $conn.query(q{
+            SELECT check_number
+            FROM checks
+            WHERE status = 'pending'
+            LIMIT 1
+        }).hash;
+
+        if %pending.elems {
+            die "Check #%pending<check_number> is still pending";
+        }
+
+        my $value = $conn.query(q{
+            SELECT next_number
+            FROM check_sequence
+            WHERE id = 1
+        }).value;
+
+        die "Check sequence has not been initialized"
+            unless $value.defined;
+
+        $number = $value.Int;
+
+        $conn.query(q{
+            INSERT INTO checks (
+                check_number,
+                date,
+                payee,
+                amount_cents,
+                memo,
+                user_id,
+                status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'pending')
+        },
+            $number,
+            $date,
+            $payee,
+            $cents,
+            $memo,
+            $user-id
+        );
+
+        my Int $updated = $conn.query(q{
+            UPDATE check_sequence
+            SET next_number = next_number + 1
+            WHERE id = 1
+              AND next_number = ?
+        }, $number);
+
+        die "Could not advance check sequence"
+            unless $updated == 1;
+
+        $conn.query('COMMIT');
     }
 
-    my Int $number = next-check-number(
-        $db, :$starting-number
-    );
-
-$db.query(
-    q{
-        INSERT INTO checks (
-            check_number,
-            date,
-            payee,
-            amount_cents,
-            memo,
-            user_id,
-            status
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    },
-    $number,
-    $date,
-    $payee,
-    $cents,
-    $memo,
-    $user-id,
-    'pending'
-);
     return $number;
 }
 

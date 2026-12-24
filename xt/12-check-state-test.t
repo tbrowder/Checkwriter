@@ -34,6 +34,9 @@ my Int $number = create-pending-check(
 is $number, 5001,
     'First check number is 5001';
 
+is next-check-number($db), 5002,
+    'SQLite sequence advances after reservation';
+
 my %pending = pending-check($db);
 
 is %pending<check_number>, 5001,
@@ -58,6 +61,9 @@ throws-like {
         '75.00'
     );
 }, X::AdHoc, 'Second pending check is rejected';
+
+is next-check-number($db), 5002,
+    'Rejected creation does not advance sequence';
 
 is next-check-number($db), 5002,
     'Next number reserved after first check';
@@ -145,7 +151,14 @@ throws-like {
 }, X::AdHoc, 'Cannot consume a voided check';
 
 is next-check-number($db), 5003,
-    'Next available check number is 5003';
+    'Voided check leaves sequence at 5003';
+
+lives-ok {
+    init-check-state($db);
+}, 'Repeated initialization preserves sequence';
+
+is next-check-number($db), 5003,
+    'Initialization does not reset numbering';
 
 
 # Check #5001 was consumed in the previous tests.

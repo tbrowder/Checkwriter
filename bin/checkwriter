@@ -6,6 +6,7 @@ use Checkwriter::Check;
 use Checkwriter::CheckState;
 use Checkwriter::Config;
 use Checkwriter::Layout;
+use Checkwriter::Register;
 
 my Str $debug-value =
     (%*ENV<CHECKWRITER_DEBUG> // 'false').lc;
@@ -27,6 +28,11 @@ my Bool $debug-micr =
 my Bool $test-mode =
     $test-mode-value eq 'true'
     or ($test-mode-value eq '1');
+
+
+# Reprint an existing pending check.
+# No new number is allocated.
+
 
 
 sub prompt(
@@ -128,6 +134,162 @@ for @*ARGS -> $arg {
 }
 
 my Str $account-id = canonical-account-id($account);
+
+if $action eq 'status' {
+    my $db = open-register($account-id);
+
+    init-check-state($db);
+
+    my %pending = pending-check($db);
+
+    if %pending.elems {
+        say "Pending check: #%pending<check_number>";
+        say "Payee: %pending<payee>";
+        say "Date: %pending<date>";
+        say "Status: pending";
+    }
+    else {
+        say 'No pending check.';
+    }
+
+    say "Next check number: "
+        ~ next-check-number($db);
+
+    exit;
+}
+
+die "Action '$action' is not yet connected to SQLite"
+    if $action ne 'create'
+        and $action ne 'reprint'
+        and $action ne 'cash';
+
+# Handle consuming or voiding a pending check.
+if $action eq 'consume' or $action eq 'void' {
+    die 'Cannot change check status in test mode'
+        if $test-mode;
+
+    die 'Cannot change sample check status'
+        if $account-id eq 'sample';
+
+    my $db = open-register($account-id);
+    init-check-state($db);
+
+    my %pending = pending-check($db);
+
+    #    die 'No pending check exists'
+    #        unless %pending.elems;
+    unless %pending.elems {
+           say 'No pending check exists.';
+           exit;
+    }
+
+    my Int $number = %pending<check_number>.Int;
+
+    say "Check number: $number";
+    say "Payee: %pending<payee>";
+    say "Date: %pending<date>";
+
+    my Str $choice;
+
+    if $action eq 'consume' {
+        $choice = prompt('Consume this check? [y/N]');
+    }
+    else {
+        $choice = prompt('Void this check? [y/N]');
+    }
+
+    unless $choice.lc eq 'y' or $choice.lc eq 'yes' {
+        say 'No changes made.';
+        exit;
+    }
+
+    if $action eq 'consume' {
+        consume-check($db, $number);
+
+        say "Check #$number consumed.";
+        say 'Payment recorded in register.';
+    }
+    else {
+        void-check($db, $number);
+
+        say "Check #$number voided.";
+    }
+
+    say "Next check number: "
+        ~ next-check-number($db);
+
+    exit;
+}
+
+
+# Mark a previously consumed check as cashed.
+
+if $action eq 'cash' {
+    die 'Cannot cash checks in test mode'
+        if $test-mode;
+
+    die 'Cannot cash sample checks'
+        if $account-id eq 'sample';
+
+    die 'A numeric check number is required'
+        unless $cash-number ~~ /^ \d+ $/;
+
+    my Int $number = $cash-number.Int;
+
+    my $db = open-register($account-id);
+    init-check-state($db);
+
+    my %check = $db.query(q{
+        SELECT check_number, date, payee,
+               amount_cents, status
+        FROM checks
+        WHERE check_number = ?
+    }, $number).hash;
+
+    unless %check.elems {
+        say "Check #$number was not found.";
+        exit;
+    }
+
+    unless %check<status> eq 'consumed' {
+        say "Check #$number is not outstanding.";
+        say "Current status: %check<status>";
+        exit;
+    }
+
+    my Str $amount = sprintf '%.2f',
+        %check<amount_cents>.Int / 100;
+
+    say "Check number: $number";
+    say "Date: %check<date>";
+    say "Payee: %check<payee>";
+    say "Amount: \$$amount";
+    say "Status: consumed";
+
+    my Str $answer =
+        prompt('Mark this check as cashed? [y/N]');
+
+    unless $answer.lc eq 'y'
+        or $answer.lc eq 'yes' {
+        say 'No changes made.';
+        exit;
+    }
+
+    cash-check($db, $number);
+
+    say "Check #$number marked as cashed.";
+    say 'Register transaction marked cleared.';
+    say 'Register balance unchanged.';
+
+    exit;
+}
+
+
+die "Action '$action' is not yet connected to SQLite"
+    if $action ne 'create'
+        and $action ne 'reprint'
+        and $action ne 'cash';
+
 die 'The sample requires the public MICR font'
     if $account-id eq 'sample' and $font-choice ne 'public';
 
@@ -170,7 +332,94 @@ elsif $font-choice eq 'public' {
     $font-file = $public-font.IO;
 }
 
-my Str $number = %account<next-check-number>.Str;
+#my Str $number = %account<next-check-number>.Str;
+#say "Check number: $number";
+#my Bool $managed =
+#    $account-id ne 'sample' and not $test-mode;
+
+if $action eq 'reprint' {
+    die 'Cannot reprint a sample check'
+        if $account-id eq 'sample';
+
+    die 'Reprint is unavailable in test mode'
+        if $test-mode;
+
+    my $db = open-register($account-id);
+    init-check-state($db);
+
+    my %pending = pending-check($db);
+
+    unless %pending.elems {
+        say 'No pending check to reprint.';
+        exit;
+    }
+
+    my Str $number = %pending<check_number>.Str;
+    my Str $date   = %pending<date>.Str;
+    my Str $payee  = %pending<payee>.Str;
+    my Str $amount = sprintf '%.2f',
+        %pending<amount_cents>.Int / 100;
+    my Str $memo   = %pending<memo>.Str;
+
+    say "Reprinting check #$number";
+    say "Payee: $payee";
+    say "Amount: \$$amount";
+
+    # The PDF generator still expects this key.
+    # It is supplied from SQLite, not JSON.
+    %account<next-check-number> = $number;
+
+    my IO::Path $created = create-check(
+        %account,
+        %layout,
+        :$account-id,
+        :$output,
+        :micr-font-file($font-file),
+        :$date,
+        :$payee,
+        :$amount,
+        :$memo,
+        :test-mode(False),
+        :debug-micr($debug-micr),
+    );
+
+    say();
+    say "Created: $created";
+    say "Check #$number remains PENDING.";
+
+    say();
+    say 'IMPORTANT: Print at actual size (100%).';
+    say 'Disable scaling (print-scaling=none).';
+
+    exit;
+}
+
+
+
+my Bool $managed =
+    ($account-id ne 'sample') && !$test-mode;
+my $db;
+
+my Str $number;
+
+if $managed {
+    $db = open-register($account-id);
+    init-check-state($db);
+
+    my %pending = pending-check($db);
+
+    if %pending.elems {
+        die "Check #%pending<check_number> is pending. "
+            ~ "Resolve it before creating another check.";
+    }
+
+    $number = next-check-number($db).Str;
+}
+else {
+    # Sample and VOID test checks use a fixed number.
+    $number = '5001';
+}
+
 say "Check number: $number";
 
 my Str $date = $account-id eq 'sample' ?? Date.today.Str
@@ -197,6 +446,33 @@ if $test-mode {
     }
 }
 
+if $managed {
+    my Str $user-id =
+        prompt('User ID or name (optional)');
+
+    Date.new($date);
+
+    die 'Amount must be greater than zero'
+        unless amount-to-cents($amount) > 0;
+
+    my Int $reserved = create-pending-check(
+        $db,
+        $payee,
+        $amount,
+        :$date,
+        :$memo,
+        :$user-id
+    );
+
+    die "Unexpected check number: $reserved"
+        unless $reserved.Str eq $number;
+
+    say "Check #$number is now PENDING.";
+}
+
+# Supply the selected number to the PDF generator.
+%account<next-check-number> = $number;
+
 my IO::Path $created = create-check(
     %account,
     %layout,
@@ -213,4 +489,18 @@ my IO::Path $created = create-check(
 
 say();
 say "Created: $created";
-say "Check number $number has NOT been consumed.";
+
+#say "Check number $number has NOT been consumed.";
+if $managed {
+    say "Check #$number is PENDING.";
+    say 'Review, print, and sign the check.';
+    say 'Do not create another check until this one';
+    say 'has been consumed or voided.';
+}
+else {
+    say 'VOID/sample check: number not consumed.';
+}
+
+say();
+say 'IMPORTANT: Print at actual size (100%).';
+say 'Disable scaling (print-scaling=none).';

@@ -9,10 +9,25 @@ our sub open-register(
     die "Invalid account ID"
         unless $account-id ~~ /^ <[a..z 0..9 \-]>+ $/;
 
+    =begin comment
     my $root = %*ENV<HOME>.IO
         .add('.checkwriter')
         .add('accounts')
         .add($account-id);
+    =end comment
+
+    my $private-root =
+    %*ENV<CHECKWRITER_PRIVATE>:exists
+        && %*ENV<CHECKWRITER_PRIVATE>.chars
+    ?? %*ENV<CHECKWRITER_PRIVATE>.IO
+    !! $*HOME.add('.checkwriter');
+
+    my $root = $private-root
+        .add('accounts')
+        .add($account-id);
+
+
+
 
     $root.mkdir(:parents) unless $root.d;
 

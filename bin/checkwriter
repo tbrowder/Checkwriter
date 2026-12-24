@@ -161,6 +161,8 @@ if $action eq 'status' {
 die "Action '$action' is not yet connected to SQLite"
     if $action ne 'create'
         and $action ne 'reprint'
+        and $action ne 'consume'
+        and $action ne 'void'
         and $action ne 'cash';
 
 # Handle consuming or voiding a pending check.

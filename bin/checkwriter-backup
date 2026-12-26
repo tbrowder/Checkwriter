@@ -1,0 +1,58 @@
+
+#!/usr/bin/env bash
+
+# Create and verify a backup of one Checkwriter SQLite register.
+# Usage: checkwriter-backup [account-id]
+
+set -euo pipefail
+
+account="${1:-hancock-whitney}"
+
+if [[ ! "$account" =~ ^[a-z0-9-]+$ ]]; then
+    echo "ERROR: Invalid account ID" >&2
+    exit 1
+fi
+
+private_root="${CHECKWRITER_PRIVATE:-$HOME/.checkwriter}"
+account_dir="$private_root/accounts/$account"
+
+database="$account_dir/register.sqlite"
+backup_dir="$account_dir/backups"
+
+if [[ ! -f "$database" ]]; then
+    echo "ERROR: Database not found: $database" >&2
+    exit 1
+fi
+
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir"
+
+timestamp=$(date +%Y%m%d-%H%M%S)
+backup="$backup_dir/register-$timestamp.sqlite"
+
+# Never overwrite an existing backup.
+counter=1
+
+while [[ -e "$backup" ]]; do
+    backup="$backup_dir/register-$timestamp-$counter.sqlite"
+    ((counter += 1))
+done
+
+# SQLite's online backup mechanism.
+# Quote the destination for SQLite's dot-command parser.
+escaped_backup=${backup//\'/\'\'}
+
+sqlite3 "$database" ".backup '$escaped_backup'"
+
+# Verify backup integrity.
+result=$(sqlite3 "$backup" "PRAGMA integrity_check;")
+
+if [[ "$result" != "ok" ]]; then
+    echo "ERROR: Backup integrity check failed." >&2
+    exit 1
+fi
+
+chmod 600 "$backup"
+
+echo "Backup created: $backup"
+echo "Integrity check: OK"

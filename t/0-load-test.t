@@ -13,6 +13,7 @@ my @modules = [
     "Checkwriter::CheckState",
     "Checkwriter::Config",
     "Checkwriter::Register",
+    "Checkwriter::Backup",
 ];
 
 plan @modules.elems;

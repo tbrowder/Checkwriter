@@ -7,6 +7,7 @@ use Checkwriter::CheckState;
 use Checkwriter::Config;
 use Checkwriter::Layout;
 use Checkwriter::Register;
+use Checkwriter::Backup;
 
 my Str $debug-value =
     (%*ENV<CHECKWRITER_DEBUG> // 'false').lc;
@@ -200,20 +201,23 @@ if $action eq 'consume' or $action eq 'void' {
         $choice = prompt('Void this check? [y/N]');
     }
 
-    unless $choice.lc eq 'y' or $choice.lc eq 'yes' {
+    unless $choice.lc eq 'y'
+        or $choice.lc eq 'yes' {
         say 'No changes made.';
         exit;
     }
 
+    # Back up after confirmation, before changing SQLite.
+    my IO::Path $backup = backup-register($account-id);
+    say "SQLite backup created: $backup";
+
     if $action eq 'consume' {
         consume-check($db, $number);
-
         say "Check #$number consumed.";
         say 'Payment recorded in register.';
     }
     else {
         void-check($db, $number);
-
         say "Check #$number voided.";
     }
 
@@ -276,6 +280,10 @@ if $action eq 'cash' {
         say 'No changes made.';
         exit;
     }
+
+    # Back up before marking the check cashed.
+    my IO::Path $backup = backup-register($account-id);
+    say "SQLite backup created: $backup";
 
     cash-check($db, $number);
 
@@ -457,6 +465,11 @@ if $managed {
     die 'Amount must be greater than zero'
         unless amount-to-cents($amount) > 0;
 
+    # Preserve the current register before changing it.
+    my IO::Path $backup = backup-register($account-id);
+
+    say "SQLite backup created: $backup";
+
     my Int $reserved = create-pending-check(
         $db,
         $payee,
@@ -492,7 +505,6 @@ my IO::Path $created = create-check(
 say();
 say "Created: $created";
 
-#say "Check number $number has NOT been consumed.";
 if $managed {
     say "Check #$number is PENDING.";
     say 'Review, print, and sign the check.';

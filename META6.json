@@ -35,6 +35,7 @@
   "perl": "6.*",
   "provides": {
     "Checkwriter": "lib/Checkwriter.rakumod",
+    "Checkwriter::Backup": "lib/Checkwriter/Backup.rakumod",
     "Checkwriter::Check": "lib/Checkwriter/Check.rakumod",
     "Checkwriter::CheckState": "lib/Checkwriter/CheckState.rakumod",
     "Checkwriter::Config": "lib/Checkwriter/Config.rakumod",

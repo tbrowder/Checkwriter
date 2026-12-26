@@ -1,6 +1,7 @@
 unit module Checkwriter::Register;
 
 use DB::SQLite;
+use Checkwriter::Backup;
 
 our sub open-register(
     Str:D $account-id = 'hancock-whitney' # unique name for the target bank
@@ -67,6 +68,10 @@ our sub set-opening-balance(
     DB::SQLite:D $db,
     Str:D $amount --> Nil
 ) is export {
+
+    # Preserve the register before changing its opening balance.
+    my IO::Path $backup = backup-database($db);
+
     my Int $count = $db.query(
         'SELECT COUNT(*) FROM transactions'
     ).value.Int;
@@ -109,6 +114,9 @@ our sub add-deposit(
         unless $date ~~ /^ \d ** 4 '-' \d ** 2 '-' \d ** 2 $/;
 
     Date.new($date);
+
+    # Preserve the register before recording the deposit.
+    my IO::Path $backup = backup-database($db);
 
     $db.query(
         'INSERT INTO transactions

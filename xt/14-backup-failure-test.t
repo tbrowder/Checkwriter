@@ -199,4 +199,47 @@ sub new-register(Str:D $account-id --> DB::SQLite) {
         'Cash failure leaves payment uncleared';
 }
 
+
+# --------------------------------------------------
+# Test 5: Opening balance backup failure
+# --------------------------------------------------
+
+{
+    my $db = new-register('opening-fail');
+
+    block-backups('opening-fail');
+
+    dies-ok {
+        set-opening-balance($db, '1000.00');
+    }, 'Opening balance fails without a backup';
+
+    is $db.query(
+        'SELECT COUNT(*) FROM transactions'
+    ).value.Int, 0,
+        'Opening failure creates no transaction';
+}
+
+# --------------------------------------------------
+# Test 6: Deposit backup failure
+# --------------------------------------------------
+
+{
+    my $db = new-register('deposit-fail');
+
+    set-opening-balance($db, '1000.00');
+
+    block-backups('deposit-fail');
+
+    dies-ok {
+        add-deposit(
+            $db,
+            'Test deposit',
+            '250.00'
+        );
+    }, 'Deposit fails without a backup';
+
+    is register-balance($db), 100000,
+        'Deposit failure preserves register balance';
+}
+
 done-testing;

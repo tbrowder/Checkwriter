@@ -1,5 +1,6 @@
-
 unit module Checkwriter::Backup;
+
+use DB::SQLite;
 
 # Create a verified SQLite backup for a Checkwriter account.
 # Requires the sqlite3 command-line utility.
@@ -117,4 +118,48 @@ our sub backup-register(
         unless $secure.exitcode == 0;
 
     return $backup;
+}
+
+
+# Back up the database associated with an existing
+# SQLite connection, rather than trusting an account
+# name supplied separately by the caller.
+
+our sub backup-database(
+    DB::SQLite:D $db --> IO::Path
+) is export {
+
+    # Obtain the filename directly from the database object.
+    # Avoid opening another SQLite query connection.
+    my IO::Path $database = $db.filename.IO.absolute.IO;
+    die 'Cannot determine SQLite database filename'
+        unless $database.Str.chars;
+
+    die "Unexpected SQLite database: $database"
+        unless $database.basename eq 'register.sqlite';
+
+    my Str $account-id = $database.parent.basename;
+
+    die "Invalid account ID: $account-id"
+        unless $account-id ~~ /^ <[a..z 0..9 \-]>+ $/;
+
+    # Check that the account-based backup will use
+    # exactly the same database as this connection.
+
+    my IO::Path $private-root =
+        %*ENV<CHECKWRITER_PRIVATE>:exists
+            && %*ENV<CHECKWRITER_PRIVATE>.chars
+        ?? %*ENV<CHECKWRITER_PRIVATE>.IO
+        !! $*HOME.add('.checkwriter');
+
+    my IO::Path $expected = $private-root
+        .add('accounts')
+        .add($account-id)
+        .add('register.sqlite')
+        .absolute.IO;
+
+    die "SQLite database path mismatch: $database"
+        unless $database.Str eq $expected.Str;
+
+    return backup-register($account-id);
 }

@@ -207,10 +207,6 @@ if $action eq 'consume' or $action eq 'void' {
         exit;
     }
 
-    # Back up after confirmation, before changing SQLite.
-    my IO::Path $backup = backup-register($account-id);
-    say "SQLite backup created: $backup";
-
     if $action eq 'consume' {
         consume-check($db, $number);
         say "Check #$number consumed.";
@@ -280,10 +276,6 @@ if $action eq 'cash' {
         say 'No changes made.';
         exit;
     }
-
-    # Back up before marking the check cashed.
-    my IO::Path $backup = backup-register($account-id);
-    say "SQLite backup created: $backup";
 
     cash-check($db, $number);
 
@@ -464,11 +456,6 @@ if $managed {
 
     die 'Amount must be greater than zero'
         unless amount-to-cents($amount) > 0;
-
-    # Preserve the current register before changing it.
-    my IO::Path $backup = backup-register($account-id);
-
-    say "SQLite backup created: $backup";
 
     my Int $reserved = create-pending-check(
         $db,

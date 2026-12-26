@@ -3,6 +3,7 @@ unit module Checkwriter::CheckState;
 
 use DB::SQLite;
 use Checkwriter::Register;
+use Checkwriter::Backup;
 
 our sub init-check-state(
     DB::SQLite:D $db --> Nil
@@ -109,6 +110,9 @@ our sub create-pending-check(
 
     Date.new($date);
 
+    # Back up the database before reserving a check number.
+    my IO::Path $backup = backup-database($db);
+
     my $conn = $db.db;
 
     LEAVE $conn.finish;
@@ -190,6 +194,8 @@ our sub consume-check(
     DB::SQLite:D $db,
     Int:D $number --> Nil
 ) is export {
+
+    my IO::Path $backup = backup-database($db);
     my $conn = $db.db;
 
     LEAVE $conn.finish;
@@ -251,6 +257,8 @@ our sub void-check(
     DB::SQLite:D $db,
     Int:D $number --> Nil
 ) is export {
+
+    my IO::Path $backup = backup-database($db);
     my $conn = $db.db;
 
     LEAVE $conn.finish;
@@ -289,6 +297,8 @@ our sub cash-check(
 ) is export {
     # Validate the clearing date before changing anything.
     Date.new($date);
+
+    my IO::Path $backup = backup-database($db);
 
     my $conn = $db.db;
 

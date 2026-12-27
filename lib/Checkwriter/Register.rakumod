@@ -64,40 +64,55 @@ our sub amount-to-cents(
     return ($value * 100).Int;
 }
 
+
 our sub set-opening-balance(
     DB::SQLite:D $db,
     Str:D $amount --> Nil
 ) is export {
-
     my Int $cents = amount-to-cents($amount);
 
     with-database-lock($db, {
+        # Back up before beginning the transaction.
+        my IO::Path $backup = backup-database($db);
 
-    # Preserve the register before changing its opening balance.
-    my IO::Path $backup = backup-database($db);
+        my $conn = $db.db;
+        LEAVE $conn.finish;
 
-    my Int $count = $db.query(
-        'SELECT COUNT(*) FROM transactions'
-    ).value.Int;
+        {
+            CATCH {
+                default {
+                    try $conn.rollback;
+                    .rethrow;
+                }
+            }
 
-    die "Register already contains transactions"
-        if $count > 0;
+            $conn.begin;
 
-    $db.query(
-        'INSERT INTO transactions
-         (date, kind, description, amount_cents, cleared)
-         VALUES (?, ?, ?, ?, ?)',
-        Date.today.Str,
-        'opening',
-        'Opening balance',
-        $cents,
-        1
-    );
+            my Int $count = $conn.query(
+                'SELECT COUNT(*) FROM transactions'
+            ).value.Int;
 
-        });
+            die "Register already contains transactions"
+                if $count > 0;
+
+            $conn.query(
+                'INSERT INTO transactions
+                 (date, kind, description, amount_cents, cleared)
+                 VALUES (?, ?, ?, ?, ?)',
+                Date.today.Str,
+                'opening',
+                'Opening balance',
+                $cents,
+                1
+            );
+
+            $conn.commit;
+        }
+    });
 
     return;
 }
+
 
 our sub add-deposit(
     DB::SQLite:D $db,
@@ -119,26 +134,40 @@ our sub add-deposit(
 
     Date.new($date);
 
-        with-database-lock($db, {
+    with-database-lock($db, {
+        # Back up before beginning the transaction.
+        my IO::Path $backup = backup-database($db);
 
-    # Preserve the register before recording the deposit.
-    my IO::Path $backup = backup-database($db);
+        my $conn = $db.db;
+        LEAVE $conn.finish;
 
-    $db.query(
-        'INSERT INTO transactions
-         (date, kind, description, amount_cents)
-         VALUES (?, ?, ?, ?)',
-        $date,
-        'deposit',
-        $description,
-        $cents
-    );
+        {
+            CATCH {
+                default {
+                    try $conn.rollback;
+                    .rethrow;
+                }
+            }
 
-        });
+            $conn.begin;
 
+            $conn.query(
+                'INSERT INTO transactions
+                 (date, kind, description, amount_cents)
+                 VALUES (?, ?, ?, ?)',
+                $date,
+                'deposit',
+                $description,
+                $cents
+            );
+
+            $conn.commit;
+        }
+    });
 
     return;
 }
+
 
 our sub register-balance(
     DB::SQLite:D $db --> Int

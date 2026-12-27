@@ -163,3 +163,37 @@ our sub backup-database(
 
     return backup-register($account-id);
 }
+
+
+# Execute an operation while holding an exclusive
+# lock for the specified SQLite database.
+#
+# Cooperating Checkwriter processes use the same
+# lock file, preventing overlapping modifications.
+
+our sub with-database-lock(
+    DB::SQLite:D $db,
+    &operation
+) is export {
+    my IO::Path $database =
+        $db.filename.IO.absolute.IO;
+
+    die "Unexpected database: $database"
+        unless $database.basename eq 'register.sqlite';
+
+    my IO::Path $lock-file =
+        $database.parent.add('register.lock');
+
+    # Append mode avoids truncating an existing lock file.
+    # The lock file persists between operations.
+    my $handle = $lock-file.open(:a, :create);
+
+    $handle.lock;
+
+    LEAVE {
+        $handle.unlock;
+        $handle.close;
+    }
+
+    return operation();
+}

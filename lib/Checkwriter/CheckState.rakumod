@@ -91,6 +91,7 @@ our sub next-check-number(
 }
 
 
+
 our sub create-pending-check(
     DB::SQLite:D $db,
     Str:D $payee,
@@ -110,90 +111,96 @@ our sub create-pending-check(
 
     Date.new($date);
 
-    # Back up the database before reserving a check number.
-    my IO::Path $backup = backup-database($db);
+    # Hold the account lock throughout backup and commit.
+    return with-database-lock($db, {
+        # Back up before reserving a check number.
+        my IO::Path $backup = backup-database($db);
 
-    my $conn = $db.db;
+        my $conn = $db.db;
 
-    LEAVE $conn.finish;
+        LEAVE $conn.finish;
 
-    # Acquire the SQLite write reservation before
-    # reading or changing the check number.
-    $conn.query('BEGIN IMMEDIATE');
+        # Acquire the SQLite write reservation before
+        # reading or changing the check number.
+        $conn.query('BEGIN IMMEDIATE');
 
-    my Int $number;
+        my Int $number;
 
-    {
-        CATCH {
-            default {
-                try $conn.query('ROLLBACK');
-                .rethrow;
+        {
+            CATCH {
+                default {
+                    try $conn.query('ROLLBACK');
+                    .rethrow;
+                }
             }
+
+            my %pending = $conn.query(q{
+                SELECT check_number
+                FROM checks
+                WHERE status = 'pending'
+                LIMIT 1
+            }).hash;
+
+            if %pending.elems {
+                die "Check #%pending<check_number> is still pending";
+            }
+
+            my $value = $conn.query(q{
+                SELECT next_number
+                FROM check_sequence
+                WHERE id = 1
+            }).value;
+
+            die "Check sequence has not been initialized"
+                unless $value.defined;
+
+            $number = $value.Int;
+
+            $conn.query(q{
+                INSERT INTO checks (
+                    check_number,
+                    date,
+                    payee,
+                    amount_cents,
+                    memo,
+                    user_id,
+                    status
+                )
+                VALUES (?, ?, ?, ?, ?, ?, 'pending')
+            },
+                $number,
+                $date,
+                $payee,
+                $cents,
+                $memo,
+                $user-id
+            );
+
+            my Int $updated = $conn.query(q{
+                UPDATE check_sequence
+                SET next_number = next_number + 1
+                WHERE id = 1
+                  AND next_number = ?
+            }, $number);
+
+            die "Could not advance check sequence"
+                unless $updated == 1;
+
+            $conn.query('COMMIT');
         }
 
-        my %pending = $conn.query(q{
-            SELECT check_number
-            FROM checks
-            WHERE status = 'pending'
-            LIMIT 1
-        }).hash;
-
-        if %pending.elems {
-            die "Check #%pending<check_number> is still pending";
-        }
-
-        my $value = $conn.query(q{
-            SELECT next_number
-            FROM check_sequence
-            WHERE id = 1
-        }).value;
-
-        die "Check sequence has not been initialized"
-            unless $value.defined;
-
-        $number = $value.Int;
-
-        $conn.query(q{
-            INSERT INTO checks (
-                check_number,
-                date,
-                payee,
-                amount_cents,
-                memo,
-                user_id,
-                status
-            )
-            VALUES (?, ?, ?, ?, ?, ?, 'pending')
-        },
-            $number,
-            $date,
-            $payee,
-            $cents,
-            $memo,
-            $user-id
-        );
-
-        my Int $updated = $conn.query(q{
-            UPDATE check_sequence
-            SET next_number = next_number + 1
-            WHERE id = 1
-              AND next_number = ?
-        }, $number);
-
-        die "Could not advance check sequence"
-            unless $updated == 1;
-
-        $conn.query('COMMIT');
-    }
-
-    return $number;
+        $number
+    });
 }
+
 
 
 our sub consume-check(
     DB::SQLite:D $db,
     Int:D $number --> Nil
 ) is export {
+
+    with-database-lock($db, {
 
     my IO::Path $backup = backup-database($db);
     my $conn = $db.db;
@@ -249,6 +256,7 @@ our sub consume-check(
     );
 
     $conn.commit;
+                          });
 
     return;
 }
@@ -257,6 +265,8 @@ our sub void-check(
     DB::SQLite:D $db,
     Int:D $number --> Nil
 ) is export {
+
+    with-database-lock($db, {
 
     my IO::Path $backup = backup-database($db);
     my $conn = $db.db;
@@ -284,6 +294,7 @@ our sub void-check(
         unless $changed == 1;
 
     $conn.commit;
+                          });
 
     return;
 }
@@ -298,8 +309,9 @@ our sub cash-check(
     # Validate the clearing date before changing anything.
     Date.new($date);
 
-    my IO::Path $backup = backup-database($db);
+     with-database-lock($db, {
 
+    my IO::Path $backup = backup-database($db);
     my $conn = $db.db;
 
     LEAVE $conn.finish;
@@ -359,6 +371,7 @@ our sub cash-check(
         unless $cleared == 1;
 
     $conn.commit;
+    });
 
     return;
 }

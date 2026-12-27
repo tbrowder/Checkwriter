@@ -69,6 +69,10 @@ our sub set-opening-balance(
     Str:D $amount --> Nil
 ) is export {
 
+    my Int $cents = amount-to-cents($amount);
+
+    with-database-lock($db, {
+
     # Preserve the register before changing its opening balance.
     my IO::Path $backup = backup-database($db);
 
@@ -78,8 +82,6 @@ our sub set-opening-balance(
 
     die "Register already contains transactions"
         if $count > 0;
-
-    my Int $cents = amount-to-cents($amount);
 
     $db.query(
         'INSERT INTO transactions
@@ -91,6 +93,8 @@ our sub set-opening-balance(
         $cents,
         1
     );
+
+        });
 
     return;
 }
@@ -115,6 +119,8 @@ our sub add-deposit(
 
     Date.new($date);
 
+        with-database-lock($db, {
+
     # Preserve the register before recording the deposit.
     my IO::Path $backup = backup-database($db);
 
@@ -127,6 +133,9 @@ our sub add-deposit(
         $description,
         $cents
     );
+
+        });
+
 
     return;
 }

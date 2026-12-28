@@ -1,8 +1,17 @@
-
 #!/usr/bin/env bash
 
-# Generate seven checks using the existing Checkwriter CLI.
+# Batch printing for Checkwriter.
+#
+# Usage:
+#   bin/checkwriter-batch payees.txt
+#
 # Run from the Checkwriter repository root.
+#
+# Each nonblank line in the file identifies one payee.
+# Lines beginning with # are comments.
+#
+# Every check is reviewed and confirmed individually
+# before it is marked consumed in SQLite.
 
 set -euo pipefail
 
@@ -11,81 +20,212 @@ if [[ ! -f bin/checkwriter ]]; then
     exit 1
 fi
 
-if [[ -n "${CHECKWRITER_TEST:-}" ||
-      -n "${CHECKWRITER_PRIVATE:-}" ]]; then
-    echo "Unset CHECKWRITER_TEST and CHECKWRITER_PRIVATE first." >&2
+if [[ $# -ne 1 ]]; then
+    echo "Usage: bin/checkwriter-batch payees.txt" >&2
     exit 1
 fi
 
-payees=(
-    "Thomas M. Browder III"
-    "Emily Browder"
-    "Anne Lawton Browder"
-    "Creighton Browder"
-    "A. Grace Gray"
-    "Kurtis Gray"
-    "Oliver Gray"
-)
+payee_file="$1"
 
-read -r -p "Date [$(date +%F)]: " date
-date="${date:-$(date +%F)}"
+if [[ ! -f "$payee_file" || ! -r "$payee_file" ]]; then
+    echo "Cannot read payee file: $payee_file" >&2
+    exit 1
+fi
+
+# Prevent accidental operation in test mode or with
+# an unexpected private account directory.
+
+case "${CHECKWRITER_TEST:-false}" in
+    1|[Tt][Rr][Uu][Ee])
+        echo "Disable CHECKWRITER_TEST first." >&2
+        exit 1
+        ;;
+esac
+
+# The batch test flag must never fall through to the real account.
+if [[ "${CHECKWRITER_BATCH_TEST:-}" == "1" &&
+      -z "${CHECKWRITER_PRIVATE:-}" ]]; then
+    echo "ERROR: Batch test requires an isolated private directory." >&2
+    exit 1
+fi
+
+# Permit private-directory overrides only for isolated tests.
+if [[ -n "${CHECKWRITER_PRIVATE:-}" ]]; then
+    if [[ "${CHECKWRITER_BATCH_TEST:-}" != "1" ||
+          ! -f "$CHECKWRITER_PRIVATE/.batch-test-only" ||
+          "$CHECKWRITER_PRIVATE" != /tmp/checkwriter-batch-test.*/.checkwriter ]]; then
+        echo "ERROR: Not an authorized isolated batch test." >&2
+        exit 1
+    fi
+fi
+
+# --------------------------------------------------
+# Read the payee file
+# --------------------------------------------------
+
+payees=()
+
+while IFS= read -r payee || [[ -n "$payee" ]]; do
+
+    # Handle Windows-style line endings.
+    payee="${payee%$'\r'}"
+
+    # Trim leading and trailing whitespace.
+    payee="${payee#"${payee%%[![:space:]]*}"}"
+    payee="${payee%"${payee##*[![:space:]]}"}"
+
+    # Ignore blank lines and comments.
+    [[ -z "$payee" ]] && continue
+    [[ "$payee" == \#* ]] && continue
+
+    payees+=("$payee")
+
+done < "$payee_file"
+
+count=${#payees[@]}
+
+if [[ "$count" -eq 0 ]]; then
+    echo "No payees found in $payee_file" >&2
+    exit 1
+fi
+
+echo
+echo "Payees ($count):"
+
+for payee in "${payees[@]}"; do
+    echo "  $payee"
+done
+
+echo
+
+read -r -p "Continue with this list? [y/N]: " answer
+
+if [[ ! "$answer" =~ ^([Yy]|[Yy][Ee][Ss])$ ]]; then
+    echo "No checks created."
+    exit 0
+fi
+
+# --------------------------------------------------
+# Common check information
+# --------------------------------------------------
+
+today=$(date +%F)
+
+read -r -p "Date [$today]: " date
+date="${date:-$today}"
 
 read -r -p "Amount for each check: " amount
 read -r -p "Common memo: " memo
 read -r -p "User ID or name (optional): " user_id
 
-if [[ ! "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ||
-      ! "$amount" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]]; then
-    echo "Invalid date or amount." >&2
+if [[ ! "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+    echo "Invalid date format." >&2
     exit 1
 fi
 
-outdir="batch-checks-$date"
-mkdir -p "$outdir"
+if [[ "$(date -d "$date" +%F 2>/dev/null || true)" != "$date" ]]; then
+    echo "Invalid calendar date." >&2
+    exit 1
+fi
+
+if [[ ! "$amount" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]]; then
+    echo "Invalid amount." >&2
+    exit 1
+fi
+
+if [[ "$amount" =~ ^0+(\.0{1,2})?$ ]]; then
+    echo "Amount must be greater than zero." >&2
+    exit 1
+fi
+
+# --------------------------------------------------
+# Output directory
+# --------------------------------------------------
+
+outdir="${CHECKWRITER_BATCH_OUTDIR:-batch-checks-$date}"
+mkdir -p -- "$outdir"
+
+echo
+echo "Check date: $date"
+echo "Amount each: \$$amount"
+echo "Memo: $memo"
+echo "Number of checks: $count"
+echo "PDF directory: $outdir"
+echo
+
+# --------------------------------------------------
+# Generate and confirm each check
+# --------------------------------------------------
+
+processed=0
 
 for payee in "${payees[@]}"; do
 
     status=$(raku -Ilib bin/checkwriter -s)
+
     echo "$status"
 
-    if ! [[ "$status" =~ Next\ check\ number:\ ([0-9]+) ]]; then
+    # Extract the next number only from a successful status match.
+    if [[ "$status" =~ Next\ check\ number:\ ([0-9]+) ]]; then
+        number="${BASH_REMATCH[1]}"
+    else
         echo "A check may already be pending. Stopping." >&2
         exit 1
     fi
-
-    number="${BASH_REMATCH[1]}"
     pdf="$outdir/check-$number.pdf"
 
-    echo
-    echo "Preparing check #$number for $payee"
-
-    printf '%s\n' \
-        "$date" "$payee" "$amount" "$memo" "$user_id" |
-        raku -Ilib bin/checkwriter "$pdf"
-
-    if [[ ! -s "$pdf" ]]; then
-        echo "PDF creation failed. Stopping." >&2
+    # Never overwrite an existing check PDF.
+    if [[ -e "$pdf" ]]; then
+        echo "PDF already exists: $pdf" >&2
+        echo "Stopping to prevent accidental overwrite." >&2
         exit 1
     fi
 
     echo
-    echo "PDF: $pdf"
-    echo "Review and print this check before continuing."
+    echo "Preparing check #$number"
+    echo "Payee: $payee"
+    echo "Amount: \$$amount"
+
+    printf '%s\n' \
+        "$date" \
+        "$payee" \
+        "$amount" \
+        "$memo" \
+        "$user_id" |
+        raku -Ilib bin/checkwriter "$pdf"
+
+    if [[ ! -s "$pdf" ]]; then
+        echo "PDF creation failed." >&2
+        echo "Check whether #$number remains pending." >&2
+        exit 1
+    fi
+
+    echo
+    echo "Created: $pdf"
+    echo "Review and print at 100%, without scaling."
+    echo
 
     read -r -p \
         "Record check #$number as issued? [y/N]: " answer
 
-    if [[ "$answer" != y && "$answer" != Y ]]; then
-        echo "Stopped. Check #$number remains pending."
+    if [[ ! "$answer" =~ ^([Yy]|[Yy][Ee][Ss])$ ]]; then
+        echo
+        echo "Batch stopped."
+        echo "Check #$number remains pending."
         echo "Use -r to reprint or -v to void it."
         exit 0
     fi
 
     printf 'y\n' | raku -Ilib bin/checkwriter -c
 
+    ((processed += 1))
+
+    echo
+    echo "Completed $processed of $count checks."
+    echo
+
 done
 
-echo
-echo "All seven checks have been processed."
+echo "All $count checks have been processed."
 echo "PDF directory: $outdir"
 echo "IMPORTANT: Print at 100%, with no scaling."

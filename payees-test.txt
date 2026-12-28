@@ -1,0 +1,7 @@
+
+# Fictional recipients for Checkwriter batch testing
+
+Arthur P. Snowfield
+Clara M. Winterbrook
+Benjamin T. Evergreen
+Eleanor F. Frostwood

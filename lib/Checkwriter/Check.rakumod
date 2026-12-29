@@ -227,113 +227,6 @@ sub show-glyph(
     say "    stringwidth   = {$font.stringwidth($character)}";
 }
 
-sub draw-micr-comparison(
-    $page,
-    $body-font,
-    --> Nil
-) {
-    my Str $sample =
-        '0123456789'
-        ~ MICR-TRANSIT ~ '123456789' ~ MICR-TRANSIT
-        ~ MICR-ON-US ~ '123456789' ~ MICR-ON-US;
-
-    my @font-specs = (
-        {
-            label => 'Nimra (public)',
-            path  => %?RESOURCES<fonts/Nimra-Regular.otf>,
-            size  => 10,
-            gnu   => False,
-        },
-        {
-            label => 'MICRStd (private)',
-            path  => private-micr-font(),
-            size  => 13.33,
-            gnu   => False,
-        },
-        {
-            label => 'GnuMICR (private)',
-            path  => gnumicr-font(),
-            size  => 13.33,
-            gnu   => True,
-        },
-    );
-
-    my Numeric $start-x = 36;
-    my Numeric $start-y = 105;
-
-    for @font-specs.kv -> $index, %spec {
-        my Numeric $y = $start-y - $index * 30;
-
-        unless %spec<path>.defined && %spec<path>.IO.f {
-            $page.text: -> $txt {
-                $txt.font = $body-font, 8;
-                $txt.say(
-                    "%spec<label> - font unavailable",
-                    :position[$start-x, $y],
-                );
-            };
-            next;
-        }
-
-        my $font = load-font :file(%spec<path>.IO.Str);
-
-        my Str $render-sample =
-            %spec<gnu>
-                ?? encode-gnumicr($sample)
-                !! $sample;
-
-        $page.text: -> $txt {
-            $txt.font = $body-font, 8;
-            $txt.say(
-                "%spec<label> - %spec<size> pt",
-                :position[$start-x, $y + 15],
-            );
-
-            $txt.font = $font, %spec<size>;
-
-            my Numeric $x = $start-x;
-
-            for $render-sample.comb -> $glyph {
-                if $glyph ne ' ' {
-                    $txt.say(
-                        $glyph,
-                        :position[$x, $y],
-                    );
-                }
-
-                $x += MICR-PITCH;
-            }
-        };
-
-        $page.graphics: -> $gfx {
-            my Numeric $x = $start-x;
-
-            for 0 .. $render-sample.chars -> $cell {
-                draw-line(
-                    $gfx,
-                    $x,
-                    $y - 3,
-                    $x,
-                    $y + %spec<size> + 3,
-                    :hairline,
-                );
-
-                $x += MICR-PITCH;
-            }
-
-            draw-line(
-                $gfx,
-                $start-x,
-                $y,
-                $x,
-                $y,
-                :hairline,
-            );
-        };
-    }
-
-    return;
-}
 
 sub create-check(
     %account,
@@ -357,11 +250,7 @@ sub create-check(
     my PDF::Content::FontObj $micr-font =
         load-font :file($micr-font-file.Str);
 
-    my Numeric $micr-font-size =
-        ($micr-font-file.basename eq 'GnuMICR.ttf'
-        or $micr-font-file.basename eq 'MICRStd.otf')
-            ?? 13.33
-            !! MICR-FONT-SIZE;
+    my Numeric $micr-font-size = MICR-FONT-SIZE;
 
     my PDF::Lite $pdf .= new;
     $pdf.media-box = 'Letter';
@@ -509,27 +398,12 @@ sub create-check(
         $number,
     );
 
-    my Str $render-line =
-        $micr-font-file.basename eq 'GnuMICR.ttf'
-            ?? encode-gnumicr($line)
-            !! $line;
+    my Str $render-line = $line;
 
     my ($micr-x, $micr-y) = |%layout<micr>;
 
     $page.text: -> $txt {
         $txt.font = $micr-font, $micr-font-size;
-
-        =begin comment
-        my Numeric $x = $micr-x;
-
-        for $render-line.comb -> $glyph {
-            if $glyph ne ' ' {
-                $txt.say($glyph, :position[$x, $micr-y]);
-            }
-
-            $x += MICR-PITCH;
-        }
-        =end comment
 
         my Numeric $x = $micr-x;
         my Int $index = 0;
@@ -671,10 +545,6 @@ sub create-check(
             }
         };
 
-    }
-
-    if $test-mode and $account-id ne 'sample' {
-        draw-micr-comparison($page, $body-font);
     }
 
     my IO::Path $output-file = $output.IO;

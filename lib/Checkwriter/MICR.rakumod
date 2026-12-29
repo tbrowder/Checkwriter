@@ -53,19 +53,3 @@ sub micr-line(
         }
     }
 }
-
-sub encode-gnumicr(Str:D $line --> Str) is export {
-    my Str $encoded = '';
-
-    for $line.comb -> $glyph {
-        given $glyph {
-            when MICR-TRANSIT { $encoded ~= 'A'; }
-            when MICR-ON-US   { $encoded ~= 'B'; }
-            when MICR-AMOUNT  { $encoded ~= 'C'; }
-            when MICR-DASH    { $encoded ~= 'D'; }
-            default          { $encoded ~= $glyph; }
-        }
-    }
-
-    return $encoded;
-}

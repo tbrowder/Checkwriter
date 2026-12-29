@@ -59,7 +59,6 @@ sub prompt(
 }
 
 my Str $account      = 'h';
-my Str $font-choice  = 'public';
 my Str $output       = 'preview.pdf';
 my Str $action      = 'create';
 my Str $cash-number = '';
@@ -86,11 +85,10 @@ for @*ARGS -> $arg {
     elsif $arg eq '-p' or $arg eq '-sample' {
         $account = 'sample';
     }
-    elsif $arg.starts-with('-m=') {
-        $font-choice = $arg.substr(3).lc;
-    }
-    elsif $arg.starts-with('-micr-font=') {
-        $font-choice = $arg.substr(11).lc;
+    elsif $arg.starts-with('-m=')
+        or $arg.starts-with('-micr-font=') {
+        die 'MICR font selection is no longer supported; '
+            ~ 'Checkwriter uses the bundled Nimra font';
     }
     elsif $arg.starts-with('-k=')
        or $arg.starts-with('-cash=') {
@@ -108,7 +106,6 @@ for @*ARGS -> $arg {
             Options:
               -a=h|f|s      Select account (default: h)
               -p            Create public sample
-              -m=FONT       Select MICR font
               -s            Show pending check
               -r            Reprint pending check
               -c            Consume pending check
@@ -292,52 +289,26 @@ die "Action '$action' is not yet connected to SQLite"
         and $action ne 'reprint'
         and $action ne 'cash';
 
-die 'The sample requires the public MICR font'
-    if $account-id eq 'sample' and $font-choice ne 'public';
-
 my %account        = load-account($account-id);
 my %layout         = layout-for($account-id);
 
-my IO::Path $font-file;
+# Checkwriter uses only the bundled Nimra MICR font.
+my $font-resource = %?RESOURCES<fonts/Nimra-Regular.otf>;
 
-if $font-choice eq 'private' {
-    # Existing MICRStd selection
-    $font-file = private-micr-font();
+unless $font-resource.defined {
+    my IO::Path $repo-font =
+        $*PROGRAM.parent.parent
+        .add('resources')
+        .add('fonts')
+        .add('Nimra-Regular.otf');
 
-    die "Private MICR font not found: $font-file"
-        unless $font-file.f;
-}
-elsif $font-choice eq 'gnumicr' {
-    $font-file = gnumicr-font();
-
-    die "GnuMICR font not found: $font-file"
-        unless $font-file.f;
-}
-elsif $font-choice eq 'public' {
-    # Existing Nimra selection.
-    my $public-font = %?RESOURCES<fonts/Nimra-Regular.otf>;
-
-    unless $public-font.defined {
-        my IO::Path $repo-font =
-            $*PROGRAM.parent.parent
-            .add('resources')
-            .add('fonts')
-            .add('Nimra-Regular.otf');
-
-        $public-font = $repo-font
-                     if $repo-font.f;
-     }
-
-    die "Public MICR font 'fonts/Nimra-Regular.otf' not found"
-        unless $public-font.defined;
-
-    $font-file = $public-font.IO;
+    $font-resource = $repo-font if $repo-font.f;
 }
 
-#my Str $number = %account<next-check-number>.Str;
-#say "Check number: $number";
-#my Bool $managed =
-#    $account-id ne 'sample' and not $test-mode;
+die "Bundled MICR font 'Nimra-Regular.otf' not found"
+    unless $font-resource.defined;
+
+my IO::Path $font-file = $font-resource.IO;
 
 if $action eq 'reprint' {
     die 'Cannot reprint a sample check'
@@ -433,20 +404,6 @@ my Str $amount = $account-id eq 'sample' ?? '123.45' !! prompt('Amount');
 die 'Amount is required' unless $amount.chars;
 
 my Str $memo = $account-id eq 'sample' ?? 'Public sample' !! prompt('Memo');
-
-if $test-mode {
-    given $font-choice {
-        when 'public' {
-            $memo = 'Font: Public - Nimra';
-        }
-        when 'private' {
-            $memo = 'Font: Private - MICRStd';
-        }
-        when 'gnumicr' {
-            $memo = 'Font: Private - GnuMICR';
-        }
-    }
-}
 
 if $managed {
     my Str $user-id =

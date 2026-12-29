@@ -82,7 +82,7 @@ account:
 checkwriter -p sample.pdf
 =end code
 
-The sample uses North Pole Bank & Trust and dummy banking details. It does
+The sample uses Santa's North Pole Bank & Trust and dummy banking details. It does
 not require a private account configuration and does not consume a real
 check number. It is for layout evaluation only; do not attempt to deposit
 or negotiate it.
@@ -90,7 +90,7 @@ or negotiate it.
 =head1 PRIVATE ACCOUNT CONFIGURATION
 
 Account information is kept outside the public distribution, by default
-under:
+under the user's private directory:
 
 =begin code
 ~/.checkwriter/accounts/
@@ -98,7 +98,7 @@ under:
 
 Each configured account has its own directory and an C<account.json> file.
 The local SQLite register is stored as C<register.sqlite> in that account's
-directory. For example:
+directory. For example using Hancock Whitney as one's bank:
 
 =begin code
 ~/.checkwriter/accounts/hancock-whitney/account.json
@@ -107,10 +107,10 @@ directory. For example:
 
 The account JSON contains private information used to render checks,
 including the account holder's name and address, bank details, and routing
-and account numbers. Do not copy real account files, register databases,
+and account numbers. Do B<NOT> copy real account files, register databases,
 backup files, or completed checks into a public Git repository.
 
-The supported account-layout selectors are:
+The currently supported account-layout selectors are:
 
 =begin table
 Selector  Layout
@@ -119,21 +119,21 @@ f         Fidelity
 s         Charles Schwab
 =end table
 
-These names identify available layouts; users must supply their own valid
+These names identify available layout codes. Users must supply their own valid
 account data, verify institution-specific requirements, and obtain their
-bank's approval when necessary.
+bank's approval when necessary. (The author is happy to help if need be.)
 
 The C<CHECKWRITER_PRIVATE> environment variable can override the private
 data root for controlled testing. Avoid setting this variable for ordinary
 production use unless its target and contents are deliberately configured.
-Never experiment with check numbering against a live register.
+B<Never experiment with check numbering against a live register>.
 
 =head1 CREATING AND MANAGING CHECKS
 
 =head2 Create a check
 
 =begin code
-checkwriter -a=h check.pdf
+checkwriter -a=h check.pdf # 'h' is a code for the target account	
 =end code
 
 The interactive program asks for the date, payee, amount, memo, and
@@ -152,7 +152,8 @@ checkwriter -s
 =end code
 
 Displays the pending-check state and the next check number for the
-selected account. Add C<-a=f> or C<-a=s> to select another account.
+selected account. Add C<-a=X> to select another account with
+code X..
 
 =head2 Reprint or resolve a pending check
 
@@ -165,7 +166,8 @@ checkwriter -v
 C<-r> regenerates the pending check without creating a second register
 entry. C<-c> confirms that the pending check was issued (consumed), and
 records its payment. C<-v> voids a pending check; a voided pending check
-is not entered as a payment. These operations may request confirmation.
+is not entered as a payment. These operations may request confirmation
+from the user.
 
 Do not use C<-c> merely because a PDF was generated. Confirm that the
 corresponding check has actually been issued.
@@ -176,7 +178,7 @@ corresponding check has actually been issued.
 checkwriter -k=5001
 =end code
 
-Marks an issued check as cashed/cleared in the register. Clearing a check
+Marks an issued check as cashed in the register. Clearing a check
 must not record a second payment for the same check.
 
 =head2 Check states
@@ -288,6 +290,11 @@ Checkwriter currently targets US-style checks and the layouts explicitly
 implemented in the distribution. Other paper formats, institutions,
 currencies, and international check conventions require additional work
 and validation. Suggestions and tested contributions are welcome.
+
+Note the author's three banks are represented in the current
+distribution. The process of getting a satisfactory process
+for a bank is a bit involved. This package will continue
+to be updated as improvements are made.
 
 =head1 CONTRIBUTING
 

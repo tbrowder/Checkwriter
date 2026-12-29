@@ -1,196 +1,308 @@
 =begin pod
 
-=head1 Checkwriter
+=head1 NAME
 
-Using templates similar to the format of the check (*.chk) files of
-L<GnuCash|https://gnucash.org>, this module and its binary programs
-allow the user to print checks on standard sizes of paper.
+Checkwriter - Create PDF checks and maintain a local SQLite check register.
 
-The default is to print a single check on Office Depot's single-check
-paper (US Letter size) using the provided check template file
-with your customizations in a directory under your home directory (C<$*HOME/.checkwriter>).
+=head1 DESCRIPTION
 
-The font used is the B<E-13B, Common Machine Language font> in a free 
-implementation called the ? 
-provided by ?
+Checkwriter is a Raku application for preparing personal and business checks
+as PDF documents. It supports multiple account layouts, interactive check
+creation, check-number management, reprinting and voiding pending checks,
+recording issued and cashed checks, and batch printing from a payee list.
 
-That font is the standard expected for the US and is also used in some
-other countries.  See the L<TECHNICAL|./TECHNICAL.md> file for more
-information on banking standards and check specifications.
+The default output uses US Letter paper with one check at the top of the page,
+for single-check security stock. The PDF uses the bundled Nimra E-13B MICR
+font; users do not have to supply or select a separate MICR font.
 
-=SYNOPSIS
+Checkwriter is intended for US-style checks. Printed MICR characters and
+check layouts still need to be evaluated by the user's financial institution.
+A PDF that looks correct is not a guarantee of bank acceptance.
 
-=begin code
-%*ENV<CHECKWRITER_PRIVATE> = "/path/to/private/dir";
-use Checkwriter;
-checkwriter write-check [interactive process]
-=end code
+See L<Technical information|./TECHNICAL.md> for layout and MICR details.
 
-=head1 Public sample check
+=head1 SYNOPSIS
 
-Run C<checkwriter --sample sample.pdf> to create a non-negotiable
-sample using North Pole Bank & Trust and the bundled Nimra font.
-No private account or font is required. The sample uses fixed dummy
-account data and does not consume a check number.
-
-=head1 Installation requirements
-
-The following packages need to be installed to use this module:
-
-=begin item
-The FontConfig library
-
-On Debian:
+From an installed distribution:
 
 =begin code
-$ sudo aptitude install fontconfig
+checkwriter -h
+checkwriter -p sample.pdf
+checkwriter -a=h check.pdf
+checkwriter -s
+checkwriter -r reprint.pdf
+checkwriter -c
+checkwriter -v
+checkwriter -k=5001
 =end code
 
-=end item
+From the source repository, before installation, use
+C<raku -Ilib bin/checkwriter> in place of C<checkwriter>.
 
-=begin item
-The FreeFont font files
-
-On Debian:
+The repository also includes a batch-printing helper:
 
 =begin code
-$ sudo aptitude install fonts-freefont-otf
+bin/checkwriter-batch payees.txt
 =end code
 
-=end item
+Run that helper from the repository root. It is separate from the
+C<checkwriter> executable listed for installation in C<META6.json>.
 
-This package uses Google's Noto fonts for better access to a
-larger set of glyph code points. They are packaged with Raku
-module *NotoFonts-OT* and are listed below:
+=head1 INSTALLATION
+
+Install a suitable Raku compiler and the C<zef> package manager. Once the
+distribution has been published, the intended installation command is:
+
+=begin code
+zef install Checkwriter
+=end code
+
+Until publication, clone the source repository and install or test locally:
+
+=begin code
+git clone https://github.com/tbrowder/Checkwriter.git
+cd Checkwriter
+zef test .
+zef install .
+=end code
+
+Runtime Raku dependencies are declared in C<META6.json>. Checkwriter bundles
+its MICR font at C<resources/fonts/Nimra-Regular.otf>, together with the
+font's licensing information. No external MICR font installation or font
+selection option is required. Other operating-system libraries may be
+required by the PDF dependencies; consult their installation diagnostics
+if C<zef> reports a missing native library.
+
+=head1 PUBLIC SAMPLE CHECK
+
+Create a fictional, non-negotiable example before configuring an actual
+account:
+
+=begin code
+checkwriter -p sample.pdf
+=end code
+
+The sample uses North Pole Bank & Trust and dummy banking details. It does
+not require a private account configuration and does not consume a real
+check number. It is for layout evaluation only; do not attempt to deposit
+or negotiate it.
+
+=head1 PRIVATE ACCOUNT CONFIGURATION
+
+Account information is kept outside the public distribution, by default
+under:
+
+=begin code
+~/.checkwriter/accounts/
+=end code
+
+Each configured account has its own directory and an C<account.json> file.
+The local SQLite register is stored as C<register.sqlite> in that account's
+directory. For example:
+
+=begin code
+~/.checkwriter/accounts/hancock-whitney/account.json
+~/.checkwriter/accounts/hancock-whitney/register.sqlite
+=end code
+
+The account JSON contains private information used to render checks,
+including the account holder's name and address, bank details, and routing
+and account numbers. Do not copy real account files, register databases,
+backup files, or completed checks into a public Git repository.
+
+The supported account-layout selectors are:
 
 =begin table
-Font
-----
-NotoSerif-Regular.ttf
-NotoSerif-Bold.ttf
-NotoSerif-Italic.ttf
-NotoSerif-BoldItalic.ttf
-NotoSans-Regular.ttf
-NotoSans-Bold.ttf
-NotoSans-Italic.ttf
-NotoSans-BoldItalic.ttf
-NotoSansMono-Regular.ttf
-NotoSansMono-Bold.ttf
+Selector  Layout
+h         Hancock Whitney (default)
+f         Fidelity
+s         Charles Schwab
 =end table
 
-=DESCRIPTION
+These names identify available layouts; users must supply their own valid
+account data, verify institution-specific requirements, and obtain their
+bank's approval when necessary.
 
-The user's default personal or business bank account and other private
-information are in the files represented by the
-files in the 'resources' directory:
+The C<CHECKWRITER_PRIVATE> environment variable can override the private
+data root for controlled testing. Avoid setting this variable for ordinary
+production use unless its target and contents are deliberately configured.
+Never experiment with check numbering against a live register.
 
-=begin item
-'account.hjson'
+=head1 CREATING AND MANAGING CHECKS
 
-Contains the bank account data.
-=end item
-
-=begin item
-'register.json'
-
-Contains records of checks written.
-=end item
-
-=begin item
-'check.hjson'
-
-Contains the data to define the physical layout of a printed check.
-=end item
-
-The file names are B<not> required to be the same but, in any case,
-they must be provided in the user's C<$HOME/.Checkwriter/config.yml>
-file (which will be created if it doesn't exist) and be populated with the
-example names. That default file looks like this:
+=head2 Create a check
 
 =begin code
-# file: $HOME/.Checkwriter/config.yml
-#   file names:
-account-data:  account.yml
-check-data:    check.hjson
-register-data: register.json
+checkwriter -a=h check.pdf
 =end code
 
-All are shown as examples in the C<resources>
-directory. All the C<.hjson> input files use the C<Hjson> format (see
-module C<JSON::Hjson> for more information) and the C<.yml> files
-use the C<YAML> format (see module C<YAMLish> for more information).
+The interactive program asks for the date, payee, amount, memo, and
+appropriate transaction information. It writes the PDF and records a
+pending check in the selected account's SQLite register. The register,
+rather than a copied JSON field, controls subsequent check numbers.
 
-=head2 Customization
+Only one check may be pending at a time in an account. Review the PDF
+before marking it issued. Keep output PDFs secure: they may display
+sensitive financial information.
 
-The user is provided usable templates in the 'user-check-data.hjson'
-and 'user-account-data.hjson' files for his or her own use to
-print checks on the Office Depot check paper. Merely change the
-personal data to that desired. The 'user-register.json' file will be
-populated as checks are written.
+=head2 Show check status
 
-=head2 Usage
+=begin code
+checkwriter -s
+=end code
 
-After customizing your account and check data as discussed above,
-you are ready to print a test check to see if all data are
-correct.
+Displays the pending-check state and the next check number for the
+selected account. Add C<-a=f> or C<-a=s> to select another account.
 
-=head2 For non-US use
+=head2 Reprint or resolve a pending check
 
-The author is happy to ensure everyone can use Checkwriter.
+=begin code
+checkwriter -r replacement.pdf
+checkwriter -c
+checkwriter -v
+=end code
 
-Non-western languages can be accomodated, but it will take a
-while to determine your exact needs. It would be best to use
-personal email and one of the Raku IRC channels for coordination.
+C<-r> regenerates the pending check without creating a second register
+entry. C<-c> confirms that the pending check was issued (consumed), and
+records its payment. C<-v> voids a pending check; a voided pending check
+is not entered as a payment. These operations may request confirmation.
 
-Note the check writing dialog has an option to allow the user to enter
-the text to be used for the amount in words. There is also a field
-in the '' file to specify the currency symbol by actual character
-or its hexadecimal code.
+Do not use C<-c> merely because a PDF was generated. Confirm that the
+corresponding check has actually been issued.
 
-In all cases, the following must be specified:
+=head2 Mark a check as cashed
 
-=item Size of the paper to be used (width X height)
-=item Size of the desired check image (width X height)
-=item Origin of the lower-left corner of the desired check image's
-      location on the paper relative to the lower left corner
-      of the paper (0, 0)
+=begin code
+checkwriter -k=5001
+=end code
 
-All dimensions should be given in PostScript points (72 per inch)
+Marks an issued check as cashed/cleared in the register. Clearing a check
+must not record a second payment for the same check.
 
-To do so, interested parties will have to help in the following ways:
+=head2 Check states
 
-=item Install the Freefonts on your system (Debian package 'free-fonts-otf').
-=item Provide the complete path to your desired font as installed on
-   your system.
-=item Provide the width and length of the desired check image (in PostScript points: 72 points per inch).
+=begin code
+pending  -> consumed -> cashed
+    |
+    +----> voided
+=end code
 
-To use the module for non-US countries, you can install the
-Freefont Serif, Sans, and Mono fonts (Debian package 'free-fonts-otf').
-Then install (or reinstall) this package.
+A check number is not reused merely because a check is voided.
 
-=head2 Planned features
+=head1 BATCH PRINTING
 
-=item Ability to use multiple checking accounts
+The repository includes C<bin/checkwriter-batch>, a Bash helper for
+creating a series of checks with a common date, amount, and memo. The
+payees come from a UTF-8 plain-text file with one payee per line. Empty
+lines and lines beginning with C<#> are ignored.
 
-=head2 Other possible features (if there is user interest)
+For example, C<payees.txt> might contain:
 
-=item Ability to print multiple checks in one batch
-=item Ability to use other standard check papers
-=item Ability to use other fonts and currency symbols for other world regions
+=begin code
+# Example recipients; use fictional names when testing
+Arthur P. Snowfield
+Clara M. Winterbrook
+Benjamin T. Evergreen
+Eleanor F. Frostwood
+=end code
 
-If any person is interested in making this program more useful for
-non-US use, he or she can help by (1) filing a feature request and (2)
-providing a Pull Request (PR) if possible.
+From the repository root, run:
 
-=head2 Contributing
+=begin code
+bin/checkwriter-batch payees.txt
+=end code
 
-Interested users are encouraged to contribute improvements and
-corrections to this module.  Pull requests (PRs), bug reports, feature
-requests, and suggestions are always welcome.
+The helper displays the payee list and asks for confirmation. It then
+prompts for the shared values, generates each check separately, and asks
+for approval before recording each check as issued. Generated PDFs are
+placed in a dated C<batch-checks-YYYY-MM-DD> directory by default.
 
-=head1 LICENSE and COPYRIGHT
+If processing stops after a PDF is created but before issuance is
+confirmed, the corresponding check remains pending. Review its status
+and reprint or void it before attempting another check. The batch script
+must not be used to bypass this register safeguard.
 
-Artistic 2.0. See L<LICENSE|./LICENSE>.
+Batch printing is an interactive repository utility, not yet advertised
+as a separately installed command. Its current implementation invokes
+C<raku -Ilib bin/checkwriter>, so run it from a source checkout with Bash
+and the required Raku modules available. It operates on the default
+account selection; verify that this is the intended account before
+running a real batch.
+
+=head1 REGISTER AND BACKUPS
+
+Each account's C<register.sqlite> stores check records and financial
+transactions. The register tracks pending, consumed, voided, and cashed
+checks and maintains the next available number. Checkwriter also provides
+register operations for balances and deposits through its Raku modules.
+
+Financial changes are coordinated with database locking and SQLite
+transactions, and the register implementation creates validated SQLite
+backups as part of protected financial operations. These protections do
+not replace independent backups of the complete private account directory.
+
+Keep backups secure and test restoration before relying on them. Never
+publish database files or backup archives containing real account data.
+
+=head1 PRINTING REQUIREMENTS
+
+=begin item
+Use US Letter paper and check stock appropriate to the selected layout.
+=end item
+
+=begin item
+Print at B<100%> with B<no scaling>. In print dialogs, disable options
+such as "Fit to page" or "Shrink to printable area". Where supported by
+CUPS, use C<print-scaling=none>.
+=end item
+
+=begin item
+For the tested Office Depot single-check stock, the check's bottom tear
+line is 3-41/64 inches below the top edge of the sheet. Verify the
+physical stock before relying on this measurement.
+=end item
+
+=begin item
+MICR placement is measured relative to the check's bottom cut/tear
+line, not merely the bottom of the Letter sheet. Do not assume that
+a visually centered MICR line is machine-readable.
+=end item
+
+=begin item
+Check the physical printed size, alignment, and bank acceptability
+before issuing checks. Ordinary laser-printer toner is not necessarily
+magnetic MICR toner; ask the institution about its requirements.
+=end item
+
+The included font is embedded in generated PDFs, but successful font
+embedding does not itself establish MICR reader compatibility.
+
+=head1 TECHNICAL INFORMATION
+
+See L<TECHNICAL|./TECHNICAL.md> for the details of layout geometry,
+MICR characters and positioning, font handling, and PDF construction.
+
+=head1 LIMITATIONS AND FUTURE WORK
+
+Checkwriter currently targets US-style checks and the layouts explicitly
+implemented in the distribution. Other paper formats, institutions,
+currencies, and international check conventions require additional work
+and validation. Suggestions and tested contributions are welcome.
+
+=head1 CONTRIBUTING
+
+Bug reports, corrections, feature requests, and pull requests are welcome
+at L<Checkwriter on GitHub|https://github.com/tbrowder/Checkwriter>.
+When filing reports or attaching sample PDFs, remove or replace routing
+numbers, account numbers, addresses, signatures, and other private data.
+
+=head1 LICENSE AND COPYRIGHT
+
+Checkwriter is distributed under the Artistic License 2.0. See
+L<LICENSE|./LICENSE>.
+
+The bundled Nimra font has its own license in
+C<resources/fonts/OFL.txt>.
 
 E<0x00A9> 2020-2026, Thomas M. Browder, Jr. <tbrowder@acm.org>
 

@@ -13,5 +13,5 @@ A good deal for a laser printer with a MICR toner cartridge is at [https://renew
 
      as of: 2026-11-14
 
-After tests with several fonts, the publicly available, free-to-use OTF font ? was downloaded from ? and places in the resources/ directory along with its associated source link and instructions.
+After tests with several fonts, the publicly available, free-to-use OTF font Nimra (E-13B MICR) was downloaded from https://makkuk.com/nimra/ and placed in the resources/ directory along with its associated source link, license, and instructions.
 

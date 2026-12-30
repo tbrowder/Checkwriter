@@ -61,23 +61,23 @@ Create a fictional, non-negotiable example before configuring an actual account:
 
     checkwriter -p sample.pdf
 
-The sample uses North Pole Bank & Trust and dummy banking details. It does not require a private account configuration and does not consume a real check number. It is for layout evaluation only; do not attempt to deposit or negotiate it.
+The sample uses Santa's North Pole Bank & Trust and dummy banking details. It does not require a private account configuration and does not consume a real check number. It is for layout evaluation only; do not attempt to deposit or negotiate it.
 
 PRIVATE ACCOUNT CONFIGURATION
 =============================
 
-Account information is kept outside the public distribution, by default under:
+Account information is kept outside the public distribution, by default under the user's private directory:
 
     ~/.checkwriter/accounts/
 
-Each configured account has its own directory and an `account.json` file. The local SQLite register is stored as `register.sqlite` in that account's directory. For example:
+Each configured account has its own directory and an `account.json` file. The local SQLite register is stored as `register.sqlite` in that account's directory. For example using Hancock Whitney as one's bank:
 
     ~/.checkwriter/accounts/hancock-whitney/account.json
     ~/.checkwriter/accounts/hancock-whitney/register.sqlite
 
-The account JSON contains private information used to render checks, including the account holder's name and address, bank details, and routing and account numbers. Do not copy real account files, register databases, backup files, or completed checks into a public Git repository.
+The account JSON contains private information used to render checks, including the account holder's name and address, bank details, and routing and account numbers. Do **NOT** copy real account files, register databases, backup files, or completed checks into a public Git repository.
 
-The supported account-layout selectors are:
+The currently supported account-layout selectors are:
 
 <table class="pod-table">
 <tbody>
@@ -85,9 +85,9 @@ The supported account-layout selectors are:
 </tbody>
 </table>
 
-These names identify available layouts; users must supply their own valid account data, verify institution-specific requirements, and obtain their bank's approval when necessary.
+These names identify available layout codes. Users must supply their own valid account data, verify institution-specific requirements, and obtain their bank's approval when necessary. (The author is happy to help if need be.)
 
-The `CHECKWRITER_PRIVATE` environment variable can override the private data root for controlled testing. Avoid setting this variable for ordinary production use unless its target and contents are deliberately configured. Never experiment with check numbering against a live register.
+The `CHECKWRITER_PRIVATE` environment variable can override the private data root for controlled testing. Avoid setting this variable for ordinary production use unless its target and contents are deliberately configured. **Never experiment with check numbering against a live register**.
 
 CREATING AND MANAGING CHECKS
 ============================
@@ -95,7 +95,7 @@ CREATING AND MANAGING CHECKS
 Create a check
 --------------
 
-    checkwriter -a=h check.pdf
+    checkwriter -a=h check.pdf # 'h' is a code for the target account
 
 The interactive program asks for the date, payee, amount, memo, and appropriate transaction information. It writes the PDF and records a pending check in the selected account's SQLite register. The register, rather than a copied JSON field, controls subsequent check numbers.
 
@@ -106,7 +106,7 @@ Show check status
 
     checkwriter -s
 
-Displays the pending-check state and the next check number for the selected account. Add `-a=f` or `-a=s` to select another account.
+Displays the pending-check state and the next check number for the selected account. Add `-a=X` to select another account with code X..
 
 Reprint or resolve a pending check
 ----------------------------------
@@ -115,7 +115,7 @@ Reprint or resolve a pending check
     checkwriter -c
     checkwriter -v
 
-`-r` regenerates the pending check without creating a second register entry. `-c` confirms that the pending check was issued (consumed), and records its payment. `-v` voids a pending check; a voided pending check is not entered as a payment. These operations may request confirmation.
+`-r` regenerates the pending check without creating a second register entry. `-c` confirms that the pending check was issued (consumed), and records its payment. `-v` voids a pending check; a voided pending check is not entered as a payment. These operations may request confirmation from the user.
 
 Do not use `-c` merely because a PDF was generated. Confirm that the corresponding check has actually been issued.
 
@@ -124,7 +124,7 @@ Mark a check as cashed
 
     checkwriter -k=5001
 
-Marks an issued check as cashed/cleared in the register. Clearing a check must not record a second payment for the same check.
+Marks an issued check as cashed in the register. Clearing a check must not record a second payment for the same check.
 
 Check states
 ------------
@@ -191,6 +191,8 @@ LIMITATIONS AND FUTURE WORK
 ===========================
 
 Checkwriter currently targets US-style checks and the layouts explicitly implemented in the distribution. Other paper formats, institutions, currencies, and international check conventions require additional work and validation. Suggestions and tested contributions are welcome.
+
+Note the author's three banks are represented in the current distribution. The process of getting a satisfactory process for a bank is a bit involved. This package will continue to be updated as improvements are made.
 
 CONTRIBUTING
 ============

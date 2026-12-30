@@ -21,25 +21,17 @@ END {
         %*ENV<HOME>:delete;
     }
 
-    # Remove only the unique tree created by this test.
-    if $test-home.d {
-        my $accounts = $test-home.add('.checkwriter/accounts');
-        if $accounts.d {
-            for $accounts.dir -> $account {
-                if $account.d {
-                    for $account.dir -> $file {
-                        $file.unlink if $file.f;
-                    }
-                    $account.rmdir;
-                }
-            }
-            $accounts.rmdir;
-        }
-        $test-home.add('.checkwriter').rmdir
-            if $test-home.add('.checkwriter').d;
-        $test-home.rmdir;
+    # Remove only this test's uniquely created directory.
+    if $test-home.d
+        and $test-home.basename.starts-with('checkwriter-sqldb-test-')
+        and $test-home.parent.absolute eq $*TMPDIR.absolute.Str {
+
+        my $cleanup = run 'rm', '-rf', '--', $test-home.Str;
+        die "Failed to clean up $test-home"
+            unless $cleanup.exitcode == 0;
     }
 }
+
 
 is amount-to-cents('0'), 0, 'Zero dollars';
 is amount-to-cents('10'), 1000, 'Whole-dollar amount';

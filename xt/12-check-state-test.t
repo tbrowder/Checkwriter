@@ -5,8 +5,23 @@ use DB::SQLite;
 use Checkwriter::Register;
 use Checkwriter::CheckState;
 
+# Use an isolated, file-backed database for testing.
+my IO::Path $test-root = $*TMPDIR.add(
+    "checkwriter-state-test-{$*PID}-{(100_000..999_999).pick}"
+);
+
+my IO::Path $private-root = $test-root.add('.checkwriter');
+
+my IO::Path $account-dir = $private-root
+    .add('accounts')
+    .add('hancock-whitney');
+
+$account-dir.mkdir(:parents);
+
+%*ENV<CHECKWRITER_PRIVATE> = $private-root.Str;
+
 my DB::SQLite $db = DB::SQLite.new(
-    :filename(':memory:')
+    :filename($account-dir.add('register.sqlite').Str)
 );
 
 lives-ok {
